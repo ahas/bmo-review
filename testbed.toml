@@ -72,6 +72,26 @@ id = "console-bundle"
 command = "cd client && bun run bundle"
 phase = "before-flip"
 
+# The review service's MCP server registered with the tool host as an external server, under this service's name,
+# once the service is up, so a session holding review.code reaches its tools as review/<tool> and the tool brief
+# hands it the bmo-review skill with its first call (docs/api.md, 「The harness plugin」).
+[[deploy.step]]
+id = "register-tools"
+phase = "after-health"
+command = '''
+set -eu
+"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" put --mcp deploy/review.server.toml --service bmo-review --allow review.code
+'''
+
+# The registration taken back when the service is taken off this machine.
+[[deploy.step]]
+id = "tools-withdraw"
+phase = "removal"
+command = '''
+set -eu
+"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" take review --service bmo-review
+'''
+
 # This service's standing line in every agent's brain, declared once the service is up (the brain's
 # docs/boundary-api.md, 「Declarations and holders」); a machine with no brain passes.
 [[deploy.step]]

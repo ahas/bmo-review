@@ -193,6 +193,12 @@ settings name (`http://` and `server.listen`, `server.token`), or those `--addre
 tool is a thin call of one route through the client; a tool's failure is the error shape with the status, or the
 sentence alone where nothing answered.
 
+The deployment registers the server with the tool host as an external server, `deploy/review.server.toml`, under
+the service `bmo-review`: the host starts `bmo-review mcp` from the deploy tree with the deployed settings and
+lists its tools under the namespace `review` to a session holding the capability `review.code`, so a session calls
+them as `review/<tool>` through `bmo use`, and the tool brief hands it the skill with its first call. A removal
+takes the registration back.
+
 | Tool | Route | Input | Output |
 |---|---|---|---|
 | `review_projects` | `GET /projects` | `after?`, `limit?` | a page of projects |
@@ -204,8 +210,8 @@ sentence alone where nothing answered.
 | `review_comment` | `POST /reviews/{reviewId}/comments` | `reviewId`, `path?`, `line?`, `endLine?`, `text`, `authorName` | the comment |
 | `review_file_item` | `POST /reviews/{reviewId}/filings` | `reviewId`, `title`, `brief`, `queueName` | the filing |
 
-What a harness does first: it reads a change with `review_diff`, writes its findings with `review_create` and
-`review_comment`, and files a follow-up item with `review_file_item`.
+The skill tells a harness how to use the tools: it reads a change with `review_diff`, writes its findings with
+`review_create` and `review_comment`, and files a follow-up item with `review_file_item`.
 
 ## The console face
 

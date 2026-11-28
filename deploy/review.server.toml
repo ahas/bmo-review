@@ -1,0 +1,14 @@
+# The review service's MCP server as an external server of the tool host (docs/api.md, 「The harness plugin」):
+# the host starts `bmo-review mcp` from the deploy tree, which reaches the service with the deployed settings, and
+# lists its tools under the review namespace to a session holding review.code.
+name = "review"
+namespace = "review"
+capabilities = ["review.code"]
+reached_by = "act"
+
+[stdio]
+command = [
+  "sh",
+  "-c",
+  "BMO_REVIEW_SETTINGS=\"$HOME/.local/share/bmo-review/deploy\" exec \"$HOME/.local/share/bmo-review/deploy/bin/bmo-review\" mcp",
+]
