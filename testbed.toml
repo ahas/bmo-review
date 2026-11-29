@@ -65,12 +65,13 @@ health = "~/.local/share/bmo-review/deploy/bin/bmo-review health"
 [deploy.console]
 reach = "~/.local/share/bmo-review/deploy/bin/bmo-review console-reach"
 
-# The console bundle built into the release before it goes live, into the folder the service reads when it starts
-# (docs/api.md, 「The console face」); the release's setup has installed the bundle's packages.
-[[deploy.step]]
+# The console bundle the service serves from the release: its locked packages laid and its folder built on the
+# building machine, then copied into the release, into the folder the service reads when it starts (docs/api.md,
+# 「The console face」).
+[[build.step]]
 id = "console-bundle"
-command = "cd client && bun run bundle"
-phase = "before-flip"
+dir = "client"
+command = "bun install --frozen-lockfile && bun run bundle && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/client\" && mkdir -p \"$release\" && rm -rf \"$release/dist\" && cp -r dist \"$release/\""
 
 # The review service's MCP server registered with the tool host as an external server, under this service's name,
 # once the service is up, so a session holding review.code reaches its tools as review/<tool> and the tool brief
@@ -115,3 +116,8 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 [ -x "$brain" ] || exit 0
 "$brain" holder withdraw review
 '''
+
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binary, the
+# built console, the settings' defaults, the harness plugin's skill, and the MCP registration and the brain holder.
+[artifact]
+keep = ["client/dist", "settings.toml", "plugin/skills"]

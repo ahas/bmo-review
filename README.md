@@ -57,7 +57,8 @@ local settings a deployment gives.
 `client/` holds the code review screen as a console bundle under bmo-ui's console plugin contract (bmo-ui
 `docs/console-bundles.md`), built on the bmo-ui release bmo-chat's `shared-versions.toml` pins, whose file stands in
 `client/vendor/` as the release verb wrote it. `bun run bundle` builds it into `client/dist/` with bmo-ui's bundle
-build, and a deployment builds it into the release before the release goes live. The service serves it through
+build, and the build of a release builds it on the building machine and copies the folder into the release, so a
+machine that deploys a packed artifact runs no Bun. The service serves it through
 bmo-chat's `bmo-console-face` (`docs/api.md`, 「The console face」), and its words are its own pack under
 `client/i18n/`. The same sources are typechecked as a Nuxt project; its types are generated from the OpenAPI
 document by `bun run api`. The bundle's check is `bun install --frozen-lockfile && bun run typecheck` inside
