@@ -10,7 +10,7 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
 use axum::routing::get;
-use bmo_agency_client::{Repository, RepositoryList, SupportCount};
+use bmo_agency_client::{Repository, RepositoryList};
 use bmo_review::http::{Standing, router};
 use bmo_review::settings::Settings;
 use bmo_review::store::Store;
@@ -59,7 +59,6 @@ fn repository(name: &str, account: Option<i64>, unit: Option<i64>) -> Repository
     owner_unit: unit,
     path: format!("/srv/{name}"),
     node_name: None,
-    support_count: SupportCount::Count(0),
     prefix_documents: Vec::new(),
     preamble: None,
     rules: None,
