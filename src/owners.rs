@@ -183,10 +183,12 @@ fn agency(settings: &Agency) -> Result<Option<AgencyClient>, String> {
       return Ok(None);
     }
   };
-  let http = reqwest::Client::builder()
-    .timeout(ANSWER_WITHIN)
-    .build()
-    .map_err(|why| format!("the agency's HTTP client cannot be made: {why}"))?;
+  // The road is the base transport's (bmo-app-sdk's `docs/transport.md`): the agency's socket where
+  // one answers beside the port of its address on this machine, the address itself everywhere else.
+  let http =
+    bmo_app_transport::apply(reqwest::Client::builder().timeout(ANSWER_WITHIN), settings.address.trim())
+      .build()
+      .map_err(|why| format!("the agency's HTTP client cannot be made: {why}"))?;
   let client = AgencyClient::new(settings.address.trim(), token)
     .map_err(|why| format!("the agency's address does not read: {why}"))?;
 

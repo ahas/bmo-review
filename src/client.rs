@@ -47,9 +47,12 @@ pub struct ReviewClient {
 
 impl ReviewClient {
   /// A client of the service whose routes stand at `base`, sending `token` as its bearer token.
+  /// The road is the base transport's (bmo-app-sdk's `docs/transport.md`): the service's socket
+  /// where one answers beside the port of `base` on this machine, the address itself everywhere
+  /// else; the URL the calls carry does not change.
   pub fn new(base: &str, token: &str) -> Called<Self> {
     let base = Url::parse(base).map_err(|why| ClientFailure::Unreached(format!("{base}: {why}")))?;
-    let http = reqwest::Client::builder()
+    let http = bmo_app_transport::apply(reqwest::Client::builder(), base.as_str())
       .build()
       .map_err(|why| ClientFailure::Unreached(why.to_string()))?;
 

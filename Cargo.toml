@@ -22,6 +22,9 @@ test = false
 
 [dependencies]
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The road between units of one machine: the socket beside its own port, and the socket beside each
+# unit it calls.
+bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
 # The agency's published client: whose the repositories are, for a member's call through the console.
 bmo-agency-client = { path = "../agency/crates/client" }
 # The console face, by bmo-ui's console plugin contract: the manifest, the bundle's files and their guard.

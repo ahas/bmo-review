@@ -257,11 +257,21 @@ dependencies = [
 name = "bmo-agency-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "reqwest",
  "schemars",
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "bmo-app-transport"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "tokio",
 ]
 
 [[package]]
@@ -281,6 +291,7 @@ dependencies = [
 name = "bmo-job-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-transport",
  "futures-util",
  "hex",
  "hmac",
@@ -300,6 +311,7 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "bmo-agency-client",
+ "bmo-app-transport",
  "bmo-console-face",
  "bmo-job-client",
  "bmo-text",
