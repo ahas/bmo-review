@@ -6,7 +6,7 @@
   "serviceName": "review",
   "apiPrefix": "/screen",
   "role": "member",
-  "sidebarSection": "administration",
+  "sidebarSection": "application",
   "ownerKey": true,
   "events": true,
   "websocket": false,

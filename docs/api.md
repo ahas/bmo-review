@@ -224,7 +224,8 @@ review chooses within it.
 
 - **The bundle.** Named `code`, its title the word `code.title.screen` and a review icon, its one screen under
   `/code`, relayed as the service `review` with its calls under the prefix `/screen`, its entry standing in the
-  console sidebar's `administration` section, among the services an administrator runs the system with.
+  console sidebar's `application` section, among the applications a reader works in, since each reader sees the
+  repositories of their own account alone.
 - **Its readers.** Every member and administrator holding an owner key, the account the console names with
   `Owner-Key`. A review or a comment is signed with the name its writer gives, never the account.
 - **Whose projects a reader sees.** A call under the prefix whose `Owner-Role` is `administrator` sees every

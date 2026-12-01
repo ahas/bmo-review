@@ -15,8 +15,8 @@ naming the same placeholders, and the pack's test holds them to it.
   owner key. An administrator reads every project the service names; a member reads only the projects whose
   repository the agency records as their own account's, and sees no other project's reviews (`docs/api.md`,
   「The console face」). Its
-  sidebar entry stands in the console's administration section, among the services an administrator runs the
-  system with, as the manifest's `sidebarSection` names it. Code is only read; what is written is reviews,
+  sidebar entry stands in the console's application section, among the applications a reader works in, as the
+  manifest's `sidebarSection` names it. Code is only read; what is written is reviews,
   comments and filed items.
 - **What it is built with.** The editor is bmo-ui's read-only Monaco code view, and the sections are bmo-ui's
   splitter and tabs. Every value chosen from a list, the project, the search's scope, the revision and the review a

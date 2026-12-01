@@ -70,6 +70,7 @@ fn repository(name: &str, account: Option<i64>, unit: Option<i64>) -> Repository
     sampling: None,
     sampling_settings: Vec::new(),
     checkouts: Vec::new(),
+    host: false,
   }
 }
 
