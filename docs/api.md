@@ -230,6 +230,10 @@ of one route through the client: `review_projects`, `review_commits`, `review_di
 `review_review` read and change nothing; `review_create` and `review_comment` write into this service's store
 alone. A refusal is the error shape the plugin answers, as the tool result's text marked as an error.
 
+**It overlaps the external server.** A session holding `review.code` calls the same routes as `review/<tool>`,
+and a supervisor's session calls them as `bmo/review_*`; both reach the one store, so a review opened under one
+is read and answered under the other.
+
 **`review_file_item` is not an entry of the hosted tool.** A filing makes an item in the job service under this
 service's own caller, carrying the review's three labels and nothing else: no room, no person who asked, no
 filer's account, no work order and no repository it is checked against. A supervisor files an item through its
