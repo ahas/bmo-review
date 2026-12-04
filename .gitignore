@@ -2,3 +2,4 @@
 /settings.local.toml
 .graph/
 /node_modules
+tools/*/.placed/

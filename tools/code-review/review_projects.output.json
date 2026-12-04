@@ -1,0 +1,97 @@
+{
+  "allOf": [
+    {
+      "$ref": "#/$defs/ProjectPage"
+    }
+  ],
+  "type": "object",
+  "$defs": {
+    "ProjectPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Project"
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "more"
+      ],
+      "description": "One page of a list: its items, and whether anything stands past the last of them."
+    },
+    "Project": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name the settings give the project."
+        },
+        "checkout": {
+          "type": "string",
+          "description": "The absolute path of the checkout."
+        },
+        "state": {
+          "$ref": "#/$defs/ProjectState"
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "HEAD's full hash; null unless the project is ready."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The branch HEAD names; null where it names none or the project is not ready."
+        },
+        "uncommittedCount": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The tracked files' uncommitted changes."
+        }
+      },
+      "required": [
+        "name",
+        "checkout",
+        "state",
+        "uncommittedCount"
+      ],
+      "description": "One project: a checkout the settings name, and where it stands."
+    },
+    "ProjectState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ready",
+          "description": "A git repository with at least one commit."
+        },
+        {
+          "type": "string",
+          "const": "missing",
+          "description": "The directory does not exist."
+        },
+        {
+          "type": "string",
+          "const": "not-git",
+          "description": "The directory is in no git repository."
+        },
+        {
+          "type": "string",
+          "const": "no-commits",
+          "description": "A repository with no commits."
+        }
+      ],
+      "description": "Whether a project's checkout has anything to show."
+    }
+  }
+}

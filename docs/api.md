@@ -169,13 +169,16 @@ Each unit is reached only through the client it publishes, at the base address a
 name, or the file they name holds, and its contract is that unit's own document.
 
 - **bmo-job,** through `bmo-job-client`, taken from its checkout beside this one: `POST /items` for a filing, with the caller's `title`,
-  `brief` and `queueName`, and as `labels` the review's `reviewId`, `projectName` and `revision`; this service
+  its `brief` as the item's `goal`, its `queueName`, and as `labels` the review's `reviewId`, `projectName` and `revision`; this service
   reads the item's `id`.
 - **The agency,** through `bmo-agency-client`, taken from its checkout beside this one: `GET /repositories`, with
   no owner's headers, as the deployment's own caller, for a member's call under `/screen` alone; this service reads
   each repository's `name` and `ownerAccount` (「Whose projects a reader sees」). What it answered is kept two
   seconds at most and shared by every member's call, and a call it has not answered in five seconds counts as not
   answered.
+- **The receiver,** through `receiver-client`, taken from its checkout beside this one: `GET /acting-account`
+  with the session's holder as `supervisor`, from the hosted tool alone, before each call (「The hosted tool」);
+  the tool reads `administrator` and `personalTurn`.
 - **git,** run in a project's checkout as `docs/code-review.md` 「How git is called」 states, reading only.
 - **Its own store,** the SQLite file the settings name, migrated from `migrations/` at start.
 
@@ -212,6 +215,48 @@ takes the registration back.
 
 The skill tells a harness how to use the tools: it reads a change with `review_diff`, writes its findings with
 `review_create` and `review_comment`, and files a follow-up item with `review_file_item`.
+
+## The hosted tool
+
+The service's verbs also stand as a tool of the tool host, `code-review`, in `tools/code-review/`: its manifest,
+an input and an output schema for each entry, and its manual. The executable is the service's own binary, run
+as `bmo-review tool`, one process for each call under the host's call protocol 1: it reads the call from standard
+input and writes the tool result to standard output. The entries stand under the namespace `bmo` and ask the
+capability `room.tools`, so every supervisor's session lists them; who may call one is judged for each call, as
+below, and never by the listing.
+
+**Its entries** are the harness plugin's tools by the same names, inputs and outputs, each the same thin call
+of one route through the client: `review_projects`, `review_commits`, `review_diff`, `review_reviews` and
+`review_review` read and change nothing; `review_create` and `review_comment` write into this service's store
+alone. A refusal is the error shape the plugin answers, as the tool result's text marked as an error.
+
+**`review_file_item` is not an entry of the hosted tool.** A filing makes an item in the job service under this
+service's own caller, carrying the review's three labels and nothing else: no room, no person who asked, no
+filer's account, no work order and no repository it is checked against. A supervisor files an item through its
+own filing, which sets each of those from its turn; the filing stays a tool of the harness plugin alone.
+
+**Who may call it: the platform administrator, in a turn of his own words alone.** The projects are the
+platform's own source among others, and the store is one for the whole deployment, so the tool acts for nobody
+but him. Before any entry calls the service, the tool asks the receiver's `GET /acting-account` for the session
+record's `holderName`, the name the session's issuer wrote and no argument can change:
+
+- the call is answered only where the receiver answers `administrator` true and `personalTurn` true: the holder
+  acts as the platform administrator's account, and every word of the turn it carries now is his own;
+- a turn whose words are not all his own, a turn the receiver says nothing of, a holder that is any other
+  account's, a holder the receiver refuses, a session naming no holder, and a receiver that cannot be asked are
+  each refused with the sentence saying which, and the service is not called;
+- no entry takes an argument naming a person, an account or an owner, and none falls back to the administrator
+  where the holder stands for nobody.
+
+A call reads the deployment's settings from the data root the record's variable `BMO_DATA_DIR` names: the
+built-in defaults, then that root's `env/review.toml`, the file each release links as `settings.local.toml`; the
+environment is not read. It reaches the service at `http://` and `server.listen` with `server.token`, and the
+receiver at `receiver.address` with `receiver.token`.
+
+The deployment places the tool once the release is laid, copying the binary, the manifest, the manual and the
+schemas into `tools/code-review/.placed/`, and registers that folder with the tool host under the service
+`bmo-review`, allowing `room.tools`, once the service is up; a removal takes it back. The manual is handed to a
+session with its first call of an entry.
 
 ## The console face
 
@@ -268,6 +313,7 @@ binary (a deployment's root); then `BMO_REVIEW_<TABLE>__<KEY>` in the environmen
 | `job` | `address`, `token` | bmo-job's base address and the token it takes |
 | `agency` | `address` | the agency's base address, the port it answers its routes on; empty, no agency is asked |
 | `agency` | `token_file` | the file holding the token the agency takes, read once at start, from where the process starts where it is relative; empty or unreadable, no agency is asked |
+| `receiver` | `address`, `token` | the receiver's base address and the token it takes, asked by the hosted tool alone; an empty address leaves every call of the tool refused |
 | `console` | `token` | the console credential; empty, the console reaches nothing |
 | `console` | `folder` | the folder the console bundle's build writes, read from where the process starts where it is relative |
 | `limits` | `file_bytes`, `binary_probe` | the body ceiling, and how far into a file a NUL marks it binary |

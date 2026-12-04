@@ -198,7 +198,7 @@ A comment is **words on a place of the review's revision**. There are five kinds
 ## Filing an item
 
 - **What it becomes:** an item of the job service, created through its client in the queue the caller names,
-  with the title and brief the caller writes. The job service places it and decides everything else about it.
+  with the title the caller writes and the brief it writes as the item's goal. The job service places it and decides everything else about it.
 - **Its source:** the item carries the review's number, project and revision among its labels, the caller's own
   metadata as the job service keeps it.
 - **After filing:** the review remembers the item's number, and one review may file several items.

@@ -1,6 +1,7 @@
 //! `bmo-review mcp`: the harness plugin's MCP server on standard input and output (`docs/api.md`, 「The harness
 //! plugin」). Each tool is a thin call of one route through the service's own client; the server lists them and
-//! the OpenAPI document states them under `x-tools`, both from the one table here.
+//! the OpenAPI document states them under `x-tools`, both from the one table here. The hosted tool
+//! (`crate::tool`) answers its entries out of the same table, less the tools it marks the plugin's alone.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -71,6 +72,8 @@ pub struct ReviewTool {
   input: fn(&mut SchemaGenerator) -> Schema,
   output: fn(&mut SchemaGenerator) -> Schema,
   call: Call,
+  /// Whether the hosted tool answers it beside the plugin (`docs/api.md`, 「The hosted tool」).
+  hosted: bool,
 }
 
 impl ReviewTool {
@@ -82,6 +85,27 @@ impl ReviewTool {
   /// The tool's output, referred to where `generator` keeps its definitions.
   pub fn output(&self, generator: &mut SchemaGenerator) -> Schema {
     (self.output)(generator)
+  }
+
+  /// Whether the hosted tool answers this tool as one of its entries.
+  pub fn hosted(&self) -> bool {
+    self.hosted
+  }
+
+  /// The tool's input and output, each a schema standing on its own with its definitions inside.
+  pub fn schemas(&self) -> (JsonObject, JsonObject) {
+    let mut generator = generator("/$defs");
+    let input = self.input(&mut generator);
+    let output = self.output(&mut generator);
+    let definitions = generator.take_definitions(true);
+
+    (standing_alone(input, &definitions), standing_alone(output, &definitions))
+  }
+
+  /// The tool kept to the harness plugin, never an entry of the hosted tool.
+  fn plugin_alone(mut self) -> Self {
+    self.hosted = false;
+    self
   }
 
   /// Calls the tool's route through `client` with the tool's arguments.
@@ -123,6 +147,7 @@ where
         serde_json::to_value(answer).map_err(|why| ToolFailure::Arguments(why.to_string()))
       })
     }),
+    hosted: true,
   }
 }
 
@@ -286,7 +311,9 @@ pub fn tools() -> Vec<ReviewTool> {
 
         client.create_filing(asked.review_id, &filing).await
       },
-    ),
+    )
+    // A filing sets none of what a supervisor's own filing takes from its turn (docs/api.md, 「The hosted tool」).
+    .plugin_alone(),
   ]
 }
 
@@ -323,13 +350,10 @@ impl ReviewServer {
 }
 
 fn listed(tool: &ReviewTool) -> Tool {
-  let mut generator = generator("/$defs");
-  let input = tool.input(&mut generator);
-  let output = tool.output(&mut generator);
-  let definitions = generator.take_definitions(true);
-  let mut listed = Tool::new(tool.name, tool.description, standing_alone(input, &definitions));
+  let (input, output) = tool.schemas();
+  let mut listed = Tool::new(tool.name, tool.description, input);
 
-  listed.output_schema = Some(Arc::new(standing_alone(output, &definitions)));
+  listed.output_schema = Some(Arc::new(output));
   listed
 }
 

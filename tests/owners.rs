@@ -25,7 +25,7 @@ const AGENCY: &str = "agency-test-token";
 const MEMBER: i64 = 7;
 
 /// A checkout of one commit at `folder`, its HEAD's hash. Each git run ends before the next starts.
-fn checkout(folder: &Path) -> String {
+pub(crate) fn checkout(folder: &Path) -> String {
   std::fs::create_dir_all(folder).expect("the checkout's folder is made");
   std::fs::write(folder.join("README.md"), "A line.\n").expect("the file is written");
 

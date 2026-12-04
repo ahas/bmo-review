@@ -43,8 +43,10 @@ they stand, the build check is `cargo check --all-targets` and the bundle's type
 | `src/` | The service, its client, its OpenAPI document and its MCP server, one crate split into its own modules |
 | `migrations/` | The store, its tables made by these statements in order |
 | `plugin/` | The harness plugin's skill, `bmo-review` |
+| `tools/` | The hosted tool `code-review`: its manifest, its entries' schemas and its manual |
+| `examples/` | The writer of the hosted tool's schemas, `cargo run --example tool_schemas` |
 | `client/` | The console bundle: the code review screen, its own language pack in English, Korean, Japanese and Simplified Chinese, its build under `bundle/`, its dev host under `dev-app/` and its browser tests, a project of its own |
-| `deploy/` | The service's user unit |
+| `deploy/` | The service's user unit, the plugin's registration with the tool host and the brain line |
 | `docs/` | The canonical statements of what the service does, and its OpenAPI document |
 | `tests/` | The import's test, the console face's test and the screen's select check |
 
@@ -70,7 +72,7 @@ document by `bun run api`. The bundle's check is `bun install --frozen-lockfile 
 |---|---|
 | `docs/code-review.md` | The code review: the projects, the revision read, the fence and exclusions, search, reviews, comments and filing |
 | `docs/screen.md` | The console screen's shape |
-| `docs/api.md` | The routes, their answers and codes, the events, the calls to other units, the client, the harness plugin, the console face and the settings |
+| `docs/api.md` | The routes, their answers and codes, the events, the calls to other units, the client, the harness plugin, the hosted tool, the console face and the settings |
 | `docs/openapi.json` | The same routes, bodies and tools as the OpenAPI 3.1 document generated from the service's types |
 | `docs/inventory.md` | What this repository takes from the old repository, with each set's count and source |
 | `PERSONAL-DATA.md` | What may never stand in this repository: a person's name, address, path, device or network details, a room member's, a company's, or a line of an actual conversation, and the check that holds it |

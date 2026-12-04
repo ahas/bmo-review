@@ -41,6 +41,8 @@ git 체크아웃 위에서 코드 리뷰를 하는, 자체 API를 갖춘 하나�
 | `src/` | 서비스, 클라이언트, OpenAPI 문서, MCP 서버. 하나의 크레이트를 여러 모듈로 나눈 것 |
 | `migrations/` | 저장소. 이 SQL 문들을 순서대로 실행해 테이블을 만듦 |
 | `plugin/` | 하네스 플러그인의 스킬 `bmo-review` |
+| `tools/` | 호스팅 도구 `code-review`: 매니페스트, 항목별 스키마, 매뉴얼 |
+| `examples/` | 호스팅 도구의 스키마를 쓰는 예제 `cargo run --example tool_schemas` |
 | `client/` | 콘솔 번들. 코드 리뷰 화면, 영어·한국어·일본어·중국어 간체로 된 자체 언어 팩, `bundle/` 아래의 빌드, `dev-app/` 아래의 개발 호스트, 브라우저 테스트를 담은 독립 프로젝트 |
 | `deploy/` | 서비스의 사용자 유닛 |
 | `docs/` | 서비스 동작에 대한 기준 문서와 OpenAPI 문서 |

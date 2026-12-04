@@ -1,0 +1,127 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "projectName": {
+      "type": "string"
+    },
+    "to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The revision the list walks back from; HEAD where absent.",
+      "default": null
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "An older revision the list stops short of, with its history.",
+      "default": null
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only the commits that touched this path.",
+      "default": null
+    },
+    "after": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The full hash of the last commit read; the page starts past it.",
+      "default": null
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "1 to 1,000; 100 where absent.",
+      "default": null
+    }
+  },
+  "required": [
+    "projectName"
+  ],
+  "description": "A project's commits, newest first.",
+  "$defs": {
+    "CommitPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Commit"
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "more"
+      ],
+      "description": "One page of a list: its items, and whether anything stands past the last of them."
+    },
+    "Commit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The full hash."
+        },
+        "shortId": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The commit time, in epoch milliseconds."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths it touched against its first parent, the excluded ones left out."
+        },
+        "diff": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The patch against its first parent over its files, where the commit is read alone; null in a list."
+        },
+        "cut": {
+          "type": "boolean",
+          "description": "Whether the diff ceiling cut the diff."
+        }
+      },
+      "required": [
+        "id",
+        "shortId",
+        "subject",
+        "authorName",
+        "at",
+        "files",
+        "cut"
+      ],
+      "description": "One commit."
+    }
+  }
+}

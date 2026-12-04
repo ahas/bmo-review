@@ -1,0 +1,91 @@
+# The code review service's hosted tool (docs/api.md, 「The hosted tool」): the harness plugin's tools as entries a
+# supervisor calls, each one call of one route under the route's own names and fields, filing an item left to the
+# plugin alone. Every call is answered for the platform administrator in a turn of his own words alone, judged
+# from the session record's holder by the receiver; no argument names a person, an account or an owner. The
+# executable is the service's own binary, run as `bmo-review tool`; the repository's test holds every entry here
+# to the executable answering it and to the schemas kept beside this manifest.
+
+[tool]
+name = "code-review"
+protocol = 1
+language = "rust"
+build = 'cargo build --release --bin bmo-review && cp "$BMO_CARGO_TARGET/release/bmo-review" "$BMO_TOOL_OUT/"'
+check = 'cargo test --test main tool::'
+run = ["bmo-review", "tool"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_projects"
+title = "List the projects"
+description = "The projects that can be read: each checkout the settings name, with its state and HEAD."
+manual = "manual.md"
+input = "review_projects.json"
+output = "review_projects.output.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_commits"
+title = "List a project's commits"
+description = "Commits, newest first, from a revision or between two, each with the files it touched."
+manual = "manual.md"
+input = "review_commits.json"
+output = "review_commits.output.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_diff"
+title = "Read one commit's diff"
+description = "One commit and its diff against its first parent, the excluded files left out."
+manual = "manual.md"
+input = "review_diff.json"
+output = "review_diff.output.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_reviews"
+title = "List reviews"
+description = "Reviews by project, revision and state, newest first."
+manual = "manual.md"
+input = "review_reviews.json"
+output = "review_reviews.output.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_create"
+title = "Open a review"
+description = "Open a review of a revision of a project, under a title and the author's name."
+manual = "manual.md"
+input = "review_create.json"
+output = "review_create.output.json"
+hints = { idempotent = false }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_review"
+title = "Read a review and its thread"
+description = "One review and its thread: the review, and a page of its comments, oldest first."
+manual = "manual.md"
+input = "review_review.json"
+output = "review_review.output.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "review_comment"
+title = "Comment on a review"
+description = "Comment on a review: on the whole, a folder, a file, a line, or a range of lines of its revision."
+manual = "manual.md"
+input = "review_comment.json"
+output = "review_comment.output.json"
+hints = { idempotent = false }
+capabilities = ["room.tools"]

@@ -35,6 +35,8 @@
 | `src/` | 服务、客户端、OpenAPI 文档和 MCP 服务器，一个 crate 拆分为多个模块 |
 | `migrations/` | 存储，按顺序执行这些语句来建表 |
 | `plugin/` | harness 插件的技能 `bmo-review` |
+| `tools/` | 托管工具 `code-review`：清单、各条目的 schema 与手册 |
+| `examples/` | 写出托管工具 schema 的示例 `cargo run --example tool_schemas` |
 | `client/` | 控制台包：代码审查界面、自带的英语、韩语、日语和简体中文语言包、`bundle/` 下的构建、`dev-app/` 下的开发宿主以及浏览器测试，是一个独立项目 |
 | `deploy/` | 服务的用户单元 |
 | `docs/` | 描述服务行为的规范文档，以及 OpenAPI 文档 |

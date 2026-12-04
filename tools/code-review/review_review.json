@@ -1,0 +1,215 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reviewId": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "after": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "description": "The id of the last comment read; the comments continue with newer ones.",
+      "default": null
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "1 to 1,000; 100 where absent.",
+      "default": null
+    }
+  },
+  "required": [
+    "reviewId"
+  ],
+  "description": "One review, and a page of its comments.",
+  "$defs": {
+    "ReviewThread": {
+      "type": "object",
+      "properties": {
+        "review": {
+          "$ref": "#/$defs/Review"
+        },
+        "comments": {
+          "$ref": "#/$defs/CommentPage"
+        }
+      },
+      "required": [
+        "review",
+        "comments"
+      ],
+      "description": "One review and a page of its comments, as the `review_review` tool answers."
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "description": "The full hash of the revision it is about."
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "commentCount": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "itemIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "The job service's items filed from it, oldest first."
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        },
+        "changedAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "projectName",
+        "revision",
+        "title",
+        "state",
+        "authorName",
+        "commentCount",
+        "itemIds",
+        "createdAt",
+        "changedAt"
+      ],
+      "description": "One review."
+    },
+    "ReviewState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Just opened, or its last comment is its author's."
+        },
+        {
+          "type": "string",
+          "const": "answered",
+          "description": "Its last comment is someone else's."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "Closed."
+        }
+      ],
+      "description": "Where a review stands in its life (`docs/code-review.md`, 「Its states」)."
+    },
+    "CommentPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Comment"
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "more"
+      ],
+      "description": "One page of a list: its items, and whether anything stands past the last of them."
+    },
+    "Comment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "reviewId": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file or folder it is about; null for the whole review."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The first line it points at; null where it points at none."
+        },
+        "endLine": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The last line of a range; null for one line or none."
+        },
+        "excerpt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The lines it points at, copied from the review's revision; null where it points at none."
+        },
+        "text": {
+          "type": "string"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "reviewId",
+        "text",
+        "authorName",
+        "createdAt"
+      ],
+      "description": "One comment on a review."
+    }
+  }
+}

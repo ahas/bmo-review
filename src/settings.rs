@@ -14,6 +14,8 @@ const DEFAULTS: &str = include_str!("../settings.toml");
 pub const SETTINGS_FILE: &str = "settings.toml";
 /// The file a deployment overrides it with.
 pub const LOCAL_SETTINGS_FILE: &str = "settings.local.toml";
+/// The data root's file a deployment's settings stand in, which each release links as `settings.local.toml`.
+pub const DEPLOYED_FILE: &str = "env/review.toml";
 /// The environment variable naming the settings folder.
 pub const SETTINGS_FOLDER: &str = "BMO_REVIEW_SETTINGS";
 /// What every environment variable that sets a key begins with.
@@ -28,6 +30,8 @@ pub struct Settings {
   #[serde(default)]
   pub projects: Vec<Project>,
   pub job: Peer,
+  /// The receiver, asked by the hosted tool alone (`docs/api.md`, 「The hosted tool」).
+  pub receiver: Peer,
   pub agency: Agency,
   pub console: Console,
   pub limits: Limits,
@@ -123,6 +127,18 @@ impl Settings {
   /// The settings of this process: its settings folder, then its environment.
   pub fn load() -> Result<Self, SettingsError> {
     Self::read(&folder(), None)
+  }
+
+  /// The settings a deployment gives under `data_root`: the defaults, then that root's `env/review.toml`, and no
+  /// environment, as the hosted tool reads them for the data root its call's record names.
+  pub fn deployed(data_root: &Path) -> Result<Self, SettingsError> {
+    Ok(
+      Config::builder()
+        .add_source(File::from_str(DEFAULTS, FileFormat::Toml))
+        .add_source(File::from(data_root.join(DEPLOYED_FILE)).format(FileFormat::Toml).required(false))
+        .build()?
+        .try_deserialize()?,
+    )
   }
 
   /// The settings read from `dir`, then from `environment` where it is given and from the process's own

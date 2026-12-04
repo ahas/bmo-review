@@ -14,6 +14,7 @@ pub mod owners;
 pub mod review;
 pub mod settings;
 pub mod store;
+pub mod tool;
 pub mod wire;
 
 use std::io;

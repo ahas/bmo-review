@@ -28,7 +28,7 @@ quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions",
 # The one address PERSONAL-DATA.md allows.
 personal_data_allowed = ["dev@ahas.io"]
 korean_ledger = "korean-ledger.json"
-base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui", "bmo-text", "bmo-job-client", "bmo-agency-client"]
+base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui", "bmo-text", "bmo-job-client", "bmo-agency-client", "receiver-client"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
@@ -91,6 +91,37 @@ phase = "removal"
 command = '''
 set -eu
 "$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" take review --service bmo-review
+'''
+
+# The hosted tool placed in its folder's .placed/, the folder the tool host reads: the executable the release's bin/
+# holds, its manifest, its manual and the schemas beside it (docs/api.md, 「The hosted tool」).
+[[deploy.step]]
+id = "place-code-review-tool"
+phase = "before-flip"
+command = '''
+set -eu
+rm -rf tools/code-review/.placed
+mkdir -p tools/code-review/.placed
+cp bin/bmo-review tools/code-review/tool.toml tools/code-review/manual.md tools/code-review/*.json tools/code-review/.placed/
+'''
+
+# The placed tool registered with the tool host under this service's name, carrying the capability its entries ask
+# for; every call is judged for the administrator's own turn by the tool itself.
+[[deploy.step]]
+id = "register-code-review-tool"
+phase = "after-health"
+command = '''
+set -eu
+"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" put tools/code-review/.placed --placed --service bmo-review --allow room.tools
+'''
+
+# The hosted tool taken back when the service is taken off this machine.
+[[deploy.step]]
+id = "code-review-tool-withdraw"
+phase = "removal"
+command = '''
+set -eu
+"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" take code-review --service bmo-review
 '''
 
 # This service's standing line in every agent's brain, declared once the service is up (the brain's

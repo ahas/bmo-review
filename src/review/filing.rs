@@ -67,7 +67,7 @@ impl Route for FileItem {
     let standing = call.standing();
     let item = NewItem {
       title: asked.title,
-      brief: asked.brief,
+      goal: asked.brief,
       queue_name: asked.queue_name,
       labels: labels_of(&review),
       ..NewItem::default()

@@ -1,0 +1,61 @@
+{
+  "allOf": [
+    {
+      "$ref": "#/$defs/Commit"
+    }
+  ],
+  "type": "object",
+  "$defs": {
+    "Commit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The full hash."
+        },
+        "shortId": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The commit time, in epoch milliseconds."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths it touched against its first parent, the excluded ones left out."
+        },
+        "diff": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The patch against its first parent over its files, where the commit is read alone; null in a list."
+        },
+        "cut": {
+          "type": "boolean",
+          "description": "Whether the diff ceiling cut the diff."
+        }
+      },
+      "required": [
+        "id",
+        "shortId",
+        "subject",
+        "authorName",
+        "at",
+        "files",
+        "cut"
+      ],
+      "description": "One commit."
+    }
+  }
+}

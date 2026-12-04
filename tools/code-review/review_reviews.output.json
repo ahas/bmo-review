@@ -1,0 +1,110 @@
+{
+  "allOf": [
+    {
+      "$ref": "#/$defs/ReviewPage"
+    }
+  ],
+  "type": "object",
+  "$defs": {
+    "ReviewState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Just opened, or its last comment is its author's."
+        },
+        {
+          "type": "string",
+          "const": "answered",
+          "description": "Its last comment is someone else's."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "Closed."
+        }
+      ],
+      "description": "Where a review stands in its life (`docs/code-review.md`, 「Its states」)."
+    },
+    "ReviewPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Review"
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "more"
+      ],
+      "description": "One page of a list: its items, and whether anything stands past the last of them."
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "description": "The full hash of the revision it is about."
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "commentCount": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "itemIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "The job service's items filed from it, oldest first."
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        },
+        "changedAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "projectName",
+        "revision",
+        "title",
+        "state",
+        "authorName",
+        "commentCount",
+        "itemIds",
+        "createdAt",
+        "changedAt"
+      ],
+      "description": "One review."
+    }
+  }
+}

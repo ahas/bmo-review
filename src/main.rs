@@ -31,6 +31,9 @@ enum Word {
     #[arg(long)]
     token: Option<String>,
   },
+  /// Answers one call of the hosted tool as the tool host hands it on standard input, reading the deployment's
+  /// settings from the data root the call's record names.
+  Tool,
   /// Prints the OpenAPI document, as `docs/openapi.json` keeps it.
   Openapi,
   /// Prints how a console reaches the service, as the testbed's console probe asks it: the base address, the
@@ -58,6 +61,19 @@ async fn main() -> ExitCode {
     let written = std::io::stdout().lock().write_all(bmo_review::openapi::openapi_json().as_bytes());
 
     return if written.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+  }
+
+  // The hosted tool reads the deployment's settings from the data root its call's record names.
+  if let Word::Tool = command.word {
+    let mut input = String::new();
+
+    if let Err(why) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input) {
+      eprintln!("bmo-review: the call could not be read: {why}");
+      return ExitCode::FAILURE;
+    }
+    println!("{}", bmo_review::tool::answer(&input).await);
+
+    return ExitCode::SUCCESS;
   }
 
   // The import reads its own arguments and never the deployment's settings.
@@ -103,7 +119,9 @@ async fn main() -> ExitCode {
       println!("{}", bmo_review::console::reach(&settings));
       Ok(())
     }
-    Word::Import { .. } => unreachable!("the import is answered before the settings are read"),
+    Word::Import { .. } | Word::Tool => {
+      unreachable!("the import and the tool are answered before the settings are read")
+    }
   };
 
   match done {

@@ -40,7 +40,8 @@ These hold every bmo repository, and every change here (archive document #301, i
   room, owner or console; who writes is the caller's opaque `authorName`.
 - **Dependencies:** crates from the registry pinned in `Cargo.toml`, and among other repositories only
   the base libraries `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-console-face`, `bmo-ui` and
-  `bmo-text`, and the published clients of the upstreams this service calls, `bmo-job-client`.
+  `bmo-text`, and the published clients of the upstreams this service calls, `bmo-job-client`, `bmo-agency-client` and
+  `receiver-client`.
 - **The plumbing knows no route.** A route registers itself beside its own answer; adding one changes no
   file but its own.
 - **No lookup table standing in for polymorphism.** A value that differs per kind of place or per

@@ -31,6 +31,8 @@ bmo-agency-client = { path = "../agency/crates/client" }
 bmo-console-face = { path = "../../base/chat/console-face" }
 # The job service's published client: the items filed from a review.
 bmo-job-client = { path = "../job/crates/client" }
+# The receiver's published client: whose account a hosted tool call's holder acts as, and whose words its turn holds.
+receiver-client = { path = "../receiver/crates/receiver-client" }
 # Text handling the base library serves: a body and an excerpt cut on a character boundary.
 bmo-text = { path = "../../base/text", default-features = false }
 clap = { version = "4.6.7", features = ["derive"] }

@@ -5,5 +5,5 @@ held_by = "review"
 [[memory]]
 key = "review.when"
 type = "tip"
-recall_condition = "reviewing a commit's diff and its findings"
-text = "Open one review per revision with review_create and write each finding as a review_comment on its line."
+recall_condition = "reviewing a commit's diff and its findings in the administrator's own turn"
+text = "Read the change with bmo/review_diff, open one review per revision with bmo/review_create and write each finding as a bmo/review_comment on its line; these answer the administrator's own turn alone."

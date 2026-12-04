@@ -1,0 +1,91 @@
+{
+  "allOf": [
+    {
+      "$ref": "#/$defs/Review"
+    }
+  ],
+  "type": "object",
+  "$defs": {
+    "Review": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "description": "The full hash of the revision it is about."
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "authorName": {
+          "type": "string"
+        },
+        "commentCount": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "itemIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": "The job service's items filed from it, oldest first."
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        },
+        "changedAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Epoch milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "projectName",
+        "revision",
+        "title",
+        "state",
+        "authorName",
+        "commentCount",
+        "itemIds",
+        "createdAt",
+        "changedAt"
+      ],
+      "description": "One review."
+    },
+    "ReviewState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Just opened, or its last comment is its author's."
+        },
+        {
+          "type": "string",
+          "const": "answered",
+          "description": "Its last comment is someone else's."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "Closed."
+        }
+      ],
+      "description": "Where a review stands in its life (`docs/code-review.md`, 「Its states」)."
+    }
+  }
+}
