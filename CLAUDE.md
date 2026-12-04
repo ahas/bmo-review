@@ -17,14 +17,8 @@ These hold every bmo repository, and every change here (archive document #301, i
 
 ## The documents come first
 
-- `docs/` is the canonical statement of what the service does; the code is one realisation of it.
-  Before changing code, read the document covering that area: `docs/code-review.md` for what is read,
-  fenced, written and filed, `docs/screen.md` for the console screen, `docs/api.md` for the routes, the
-  events, the codes, the calls, the client, the harness plugin, the console face and the settings, and
-  `docs/inventory.md` for what came from where. `docs/openapi.json` is generated from the code by
-  `bmo-review openapi` and changes with any route, body or tool.
-- A change that would make a document wrong or incomplete repairs the document first, stating what is
-  true now, and the code is written to match.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - A document states what is true now: no change history, no rationale told through an earlier design,
   no pasted source, signature or config fragment, and no file-and-line pins.
 
