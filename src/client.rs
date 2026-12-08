@@ -68,7 +68,7 @@ impl ReviewClient {
   }
 
   /// A client whose calls name `account` as the account they act for, in the acting-account header, so the
-  /// service reads for that account's reach alone. A client naming none reads for everyone.
+  /// service reads for that account's reach alone. A client naming none reads within an empty reach.
   pub fn with_acting_account(mut self, account: i64) -> Self {
     self.acting_account = Some(account);
 

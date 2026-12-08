@@ -46,7 +46,7 @@ they stand, the build check is `cargo check --all-targets` and the bundle's type
 | `tools/` | The hosted tool `code-review`: its manifest, its entries' schemas and its manual |
 | `examples/` | The writer of the hosted tool's schemas, `cargo run --example tool_schemas` |
 | `client/` | The console bundle: the code review screen, its own language pack in English, Korean, Japanese and Simplified Chinese, its build under `bundle/`, its dev host under `dev-app/` and its browser tests, a project of its own |
-| `deploy/` | The service's user unit, the plugin's registration with the tool host and the brain line |
+| `deploy/` | The service's user unit and the brain line |
 | `docs/` | The canonical statements of what the service does, and its OpenAPI document |
 | `tests/` | The import's test, the console face's test and the screen's select check |
 

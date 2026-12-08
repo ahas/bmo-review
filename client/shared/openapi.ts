@@ -545,7 +545,7 @@ export interface components {
          *     - `unauthorized` (401): the bearer token is missing or wrong
          *     - `forbidden` (403): under /screen, or for the console bundle's module and stylesheet, the console's call names no role that opens the screen
          *     - `no-route` (404): no route answers the method and path
-         *     - `not-found` (404): nothing stands at the project, the revision, the path, the review or the console bundle's file the request names
+         *     - `not-found` (404): nothing stands at the project, the revision, the path, the review or the console bundle's file the request names, or the caller does not see its project
          *     - `conflict` (409): the review's states do not allow the change
          *     - `gone` (410): the events since the number asked for are no longer kept
          *     - `unreadable-checkout` (422): the project's checkout is missing, in no git repository or without commits
@@ -555,7 +555,7 @@ export interface components {
          *     - `not-a-name` (422): the definition search does not take the word
          *     - `filing-refused` (422): the job service refused the item
          *     - `failed` (500): the service failed
-         *     - `upstream-failed` (502): the job service could not be reached or failed
+         *     - `upstream-failed` (502): the job service could not be reached or failed, or, for a call naming an account, the account service
          */
         Error: {
             headers: {

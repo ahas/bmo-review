@@ -23,10 +23,10 @@
 - **The checkout** is the absolute path the settings name. Its tree is the whole repository the checkout stands
   in, as git reads it from that directory.
 - **A name the settings do not give** is no project.
-- **Who sees which project.** A caller naming no account — the service token, the deployment's own credential —
-  sees every project. A reader naming an account sees only the projects the account service's relation checks
-  grant that account; to such a reader every other project, its reviews, their comments and filings, and their
-  events stand nowhere (`docs/api.md`, 「The console face」).
+- **Who sees which project.** Every reader is an account, and sees only the projects the account service's
+  relation checks grant that account; to the reader every other project, its reviews, their comments and filings,
+  and their events stand nowhere. A call naming no account sees no project, whatever credential it carries
+  (`docs/api.md`, 「The console face」).
 
 ### Unreadable checkouts are listed with the reason
 

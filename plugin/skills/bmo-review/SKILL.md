@@ -1,6 +1,6 @@
 ---
 name: bmo-review
-description: How the review/ tools read a commit's diff, open a review of a revision, write findings as comments on its lines, files or folders, and file a follow-up item into the job service.
+description: How the bmo-review tools read a commit's diff, open a review of a revision, write findings as comments on its lines, files or folders, and file a follow-up item into the job service.
 ---
 
 # bmo-review
@@ -10,8 +10,10 @@ tree. It keeps reviews: each a titled thread about one revision of one project, 
 review, a folder, a file, a line or a range of lines of that revision. It files follow-up items into the job
 service.
 
-Call each tool with `bmo use review/<tool> --json '<arguments>'`. Use one `authorName` for every review and
-comment you write, so a review's state follows who answered whom.
+Call each tool of the `bmo-review mcp` server by its name with its JSON arguments. The server acts for the account
+`--acting-account` names and answers within the projects that account's relations grant; started naming none, it
+lists no project. Use one `authorName` for every review and comment you write, so a review's state follows who
+answered whom.
 
 ## Reading a change
 
@@ -20,7 +22,7 @@ comment you write, so a review's state follows who answered whom.
    `state` is not `ready` cannot be read.
 
    ```
-   bmo use review/review_projects --json '{}'
+   review_projects {}
    ```
 
 2. `review_commits` with `projectName`: commits newest first, back from `to` (default: HEAD), stopping
@@ -38,7 +40,7 @@ comment you write, so a review's state follows who answered whom.
    and your `authorName`:
 
    ```
-   bmo use review/review_create --json '{"projectName": "<project>", "revision": "<commit id>", "title": "<title>", "authorName": "<your name>"}'
+   review_create {"projectName": "<project>", "revision": "<commit id>", "title": "<title>", "authorName": "<your name>"}
    ```
 
 3. `review_comment` with `reviewId`, `text` and `authorName`, once for each finding, on its exact place:

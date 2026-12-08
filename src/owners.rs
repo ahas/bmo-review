@@ -1,9 +1,9 @@
 //! Whose projects a reader sees (`docs/api.md`, 「The console face」): the account service's relation checks answer
 //! it. For a reader naming an account and each project the settings name, one `viewer` is asked on
 //! `agency/repository:<name>`, and a project stands in the reader's reach where the store answers allowed; the
-//! store's own rules decide what passes with the relation — an owner, an editor, a platform administrator, a unit
-//! head — so this service holds no permission rule of its own. A call naming no account, the service token being
-//! the deployment's own credential, reads for everyone.
+//! store's own rules decide who holds the relation, through the users, the organisation units and the ownership
+//! written there, so this service holds no permission rule of its own. A call naming no account reads within an empty
+//! reach: no credential, the service token among them, reaches a project by itself.
 
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
@@ -36,40 +36,30 @@ const OBJECT: &str = "agency/repository";
 /// The most bytes the store's object grammar takes.
 const OBJECT_LONGEST: usize = 512;
 
-/// Who a call reads for.
+/// Who a call reads for: the account it acts for, named by the console's owner key or the acting-account header;
+/// `None` where it names none or one that is no account's id, which sees no project.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reader {
-  /// A caller naming no account — the service token, the deployment's own credential: every project.
-  Everyone,
-  /// A caller acting for one account, named by the console's owner key or the acting-account header; `None` where
-  /// the name is no account's id, which sees no project.
-  Account(Option<i64>),
-}
+pub struct Reader(pub Option<i64>);
 
-/// The projects a reader sees.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Seen {
-  /// Every project the settings name.
-  All,
-  /// Only those of these names.
-  Only(BTreeSet<String>),
-}
+/// The projects a reader sees, by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen(BTreeSet<String>);
 
 impl Seen {
   /// Whether the reader sees the project of `name`.
   pub fn holds(&self, name: &str) -> bool {
-    match self {
-      Self::All => true,
-      Self::Only(names) => names.contains(name),
-    }
+    self.0.contains(name)
   }
 
-  /// The names a store's query narrows to, as a JSON array, or none where every project is seen.
-  pub fn names_json(&self) -> Option<String> {
-    match self {
-      Self::All => None,
-      Self::Only(names) => Some(serde_json::Value::from_iter(names.iter().cloned()).to_string()),
-    }
+  /// The names a store's query narrows to, as a JSON array.
+  pub fn names_json(&self) -> String {
+    serde_json::Value::from_iter(self.0.iter().cloned()).to_string()
+  }
+}
+
+impl FromIterator<String> for Seen {
+  fn from_iter<T: IntoIterator<Item = String>>(names: T) -> Self {
+    Self(names.into_iter().collect())
   }
 }
 
@@ -85,21 +75,23 @@ pub async fn mark_reader(mut request: Request, next: Next) -> Response {
 // The reader the console's owner key names: the account it names, none where it names none or one that is no
 // account's id.
 fn reader_of(headers: &HeaderMap) -> Reader {
-  Reader::Account(
-    headers
-      .get(OWNER_KEY_HEADER)
-      .and_then(|value| value.to_str().ok())
-      .and_then(|key| key.trim().parse().ok()),
-  )
+  account_in(headers, OWNER_KEY_HEADER)
 }
 
-// The reader a call at a route's own path names by its acting-account header: the account it names, none where the
-// header holds one that is no account's id, and everyone where it names none.
+/// The reader a call at a route's own path names by its acting-account header: the account it names, none where it
+/// names none or one that is no account's id.
 pub fn reader_of_call(headers: &HeaderMap) -> Reader {
-  match headers.get(ACTING_ACCOUNT).and_then(|value| value.to_str().ok()) {
-    Some(value) => Reader::Account(value.trim().parse().ok()),
-    None => Reader::Everyone,
-  }
+  account_in(headers, ACTING_ACCOUNT)
+}
+
+// The account a header names, none where it is absent or holds no account's id.
+fn account_in(headers: &HeaderMap, name: &str) -> Reader {
+  Reader(
+    headers
+      .get(name)
+      .and_then(|value| value.to_str().ok())
+      .and_then(|value| value.trim().parse().ok()),
+  )
 }
 
 // The projects a reader sees, as the account service answered them, and when.
@@ -127,19 +119,15 @@ impl Owners {
     })
   }
 
-  /// The projects `reader` sees. An account is asked of the store's relation checks; where no account service is
-  /// named they see none, and where it refuses or does not answer the call is refused `upstream-failed`.
+  /// The projects `reader` sees. An account is asked of the store's relation checks; a reader naming none, or any
+  /// reader where no account service is named, sees none, and where it refuses or does not answer the call is
+  /// refused `upstream-failed`.
   pub async fn seen(&self, reader: &Reader) -> Result<Seen, Refused> {
-    let account = match reader {
-      Reader::Everyone => return Ok(Seen::All),
-      Reader::Account(None) => return Ok(Seen::Only(BTreeSet::new())),
-      Reader::Account(Some(account)) => *account,
-    };
-    let Some(client) = &self.account else {
-      return Ok(Seen::Only(BTreeSet::new()));
+    let (Reader(Some(account)), Some(client)) = (reader, &self.account) else {
+      return Ok(Seen::default());
     };
 
-    Ok(Seen::Only(self.seen_of(client, account).await?))
+    Ok(Seen(self.seen_of(client, *account).await?))
   }
 
   // The projects the reader's account reaches, as the store answered them at most `KEPT_FOR` ago. The cache is
@@ -223,7 +211,7 @@ fn relation_object(name: &str) -> Option<String> {
 // The account service's client, where the settings name an address and a token that read.
 fn account(settings: &Peer) -> Result<Option<AccountClient>, String> {
   if settings.address.trim().is_empty() || settings.token.trim().is_empty() {
-    eprintln!("bmo-review: no account service is named, so a reader naming an account sees no project");
+    eprintln!("bmo-review: no account service is named, so no reader sees a project");
 
     return Ok(None);
   }

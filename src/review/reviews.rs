@@ -311,7 +311,8 @@ async fn place_of(
     });
   };
   // The review's own project, which the reader sees since they reached the review.
-  let checkout = projects::find(standing, &Seen::All, &review.project_name).ok_or_else(|| {
+  let own = Seen::from_iter([review.project_name.clone()]);
+  let checkout = projects::find(standing, &own, &review.project_name).ok_or_else(|| {
     Refused::unprocessable("unknown-project", format!("no project is named {}", review.project_name))
   })?;
 

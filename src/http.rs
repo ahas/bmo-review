@@ -233,8 +233,8 @@ impl Call {
     &self.standing
   }
 
-  /// Who the call reads for: the reader the console names on a call through it, the account a route's own path
-  /// names by its acting-account header, and everyone where a call names no account.
+  /// Who the call reads for: the reader the console names on a call through it, and the account a route's own path
+  /// names by its acting-account header.
   pub fn reader(&self) -> Reader {
     if let Some(reader) = self.request.extensions().get::<Reader>() {
       return reader.clone();

@@ -30,6 +30,9 @@ enum Word {
     /// The service's bearer token; the settings' token where absent.
     #[arg(long)]
     token: Option<String>,
+    /// The account every call acts for, read within the reach its relations grant; none reaches no project.
+    #[arg(long)]
+    acting_account: Option<i64>,
   },
   /// Answers one call of the hosted tool as the tool host hands it on standard input, reading the deployment's
   /// settings from the data root the call's record names.
@@ -105,12 +108,23 @@ async fn main() -> ExitCode {
   let done = match command.word {
     Word::Serve => bmo_review::serve(settings).await,
     Word::Health => bmo_review::health::ask(&settings).await,
-    Word::Mcp { address, token } => {
+    Word::Mcp {
+      address,
+      token,
+      acting_account,
+    } => {
       let address = address.unwrap_or_else(|| format!("http://{}", settings.server.listen));
       let token = token.unwrap_or_else(|| settings.server.token.clone());
 
       match ReviewClient::new(&address, &token) {
-        Ok(client) => bmo_review::mcp::serve(client).await,
+        Ok(client) => {
+          let client = match acting_account {
+            Some(account) => client.with_acting_account(account),
+            None => client,
+          };
+
+          bmo_review::mcp::serve(client).await
+        }
         Err(why) => Err(why.to_string()),
       }
     }

@@ -229,8 +229,7 @@ impl Events {
       "SELECT id, kind, at, data FROM events WHERE id > ?1 \
        AND (?2 IS NULL OR review_id = ?2) \
        AND (?3 IS NULL OR kind IN (SELECT value FROM json_each(?3))) \
-       AND (?5 IS NULL OR review_id IN (SELECT id FROM reviews \
-         WHERE project_name IN (SELECT value FROM json_each(?5)))) \
+       AND review_id IN (SELECT id FROM reviews WHERE project_name IN (SELECT value FROM json_each(?5))) \
        ORDER BY id LIMIT ?4",
     )
     .bind(after)

@@ -170,11 +170,12 @@ fn refusal(result: &Value) -> String {
   result["content"][0]["text"].as_str().expect("the refusal says why").to_owned()
 }
 
-/// The reviews the service holds, read at its own path.
+/// The reviews the service holds, read at its own path for the account granted the project.
 async fn reviews(listen: &str) -> Vec<Value> {
   let page: Value = reqwest::Client::new()
     .get(format!("http://{listen}/reviews"))
     .bearer_auth(SERVICE)
+    .header("Acting-Account", GRANTED.to_string())
     .send()
     .await
     .expect("the service answers")

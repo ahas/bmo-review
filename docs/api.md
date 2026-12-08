@@ -12,7 +12,9 @@ it. A change to anything here changes this document and that one in the same com
 The common wire format and the API design rules are bmo-chat's `docs/conventions.md`; this service keeps them.
 
 - **Every route needs `Authorization: Bearer <token>`,** the service token (`[server] token`); a missing or wrong
-  token is answered 401 `unauthorized`. An empty token in the settings lets no caller in.
+  token is answered 401 `unauthorized`. An empty token in the settings lets no caller in. The token lets a caller
+  in and reaches no project by itself: a call reads within the reach of the account it names in `Acting-Account`
+  (「Whose projects a reader sees」).
 - **Every route is answered again under `/screen`,** the console's prefix (「The console face」), to the console
   credential (`[console] token`) alone and held there to the screen's role and owner key, as the console face
   guards it. A route answers under the prefix as it answers at its own path, but that a reader reads only the
@@ -192,15 +194,15 @@ back as its status, code and sentence. It carries the contract and no caller's p
 
 The plugin is `bmo-review`: the MCP server `bmo-review mcp` starts on standard input and output, and the skill
 `plugin/skills/bmo-review/SKILL.md`. The server reaches the service at the address and with the token the
-settings name (`http://` and `server.listen`, `server.token`), or those `--address` and `--token` give. Each
-tool is a thin call of one route through the client; a tool's failure is the error shape with the status, or the
-sentence alone where nothing answered.
+settings name (`http://` and `server.listen`, `server.token`), or those `--address` and `--token` give, and
+names the account `--acting-account` gives in every call's `Acting-Account` header, so it reads within that
+account's reach; started naming none, it reaches no project. Each tool is a thin call of one route through the
+client; a tool's failure is the error shape with the status, or the sentence alone where nothing answered.
 
-The deployment registers the server with the tool host as an external server, `deploy/review.server.toml`, under
-the service `bmo-review`: the host starts `bmo-review mcp` from the deploy tree with the deployed settings and
-lists its tools under the namespace `review` to a session holding the capability `review.code`, so a session calls
-them as `review/<tool>` through `bmo use`, and the tool brief hands it the skill with its first call. A removal
-takes the registration back.
+The deployment registers no external server with the tool host: the host hands an external server no session's
+holder, so its calls would name no account. A session reaches the service through the hosted tool, which names
+the holder's account in every call (「The hosted tool」); the deployment takes back a registration an earlier
+release put.
 
 | Tool | Route | Input | Output |
 |---|---|---|---|
@@ -229,10 +231,6 @@ call, as below, and never by the listing.
 of one route through the client: `review_projects`, `review_commits`, `review_diff`, `review_reviews` and
 `review_review` read and change nothing; `review_create` and `review_comment` write into this service's store
 alone. A refusal is the error shape the plugin answers, as the tool result's text marked as an error.
-
-**It overlaps the external server.** A session holding `review.code` calls the same routes as `review/<tool>`,
-and a supervisor's session calls them as `bmo/review_*`; both reach the one store, so a review opened under one
-is read and answered under the other.
 
 **`review_file_item` is not an entry of the hosted tool.** A filing makes an item in the job service under this
 service's own caller, carrying the review's three labels and nothing else: no room, no person who asked, no
@@ -280,14 +278,14 @@ review chooses within it.
   gives, never the account.
 - **Whose projects a reader sees.** The service asks the account service's relation checks for the account
   `Owner-Key` names: one `viewer` on `agency/repository:<name>` for each project the settings name, and a project
-  stands in the reader's reach where the store answers allowed. The store's own rules decide what passes with the
-  relation — an owner, an editor, a platform administrator, a unit head — so the service holds no permission rule
-  of its own and asks nothing of any role. Every route under the prefix holds a reader to it (「Projects」,
+  stands in the reader's reach where the store answers allowed. The store's own rules decide who holds the relation,
+  through the users, the organisation units and the ownership written there, so the service holds no permission
+  rule of its own and asks nothing of any role. Every route under the prefix holds a reader to it (「Projects」,
   「Reviews」, 「Events」). Where the settings name no account service, or name one whose token is empty, a reader
   naming an account sees no project; where it refuses or does not answer, the call is answered `upstream-failed`,
   which the screen says in its pack's words. A call at a route's own path names the account it acts for in the
-  `Acting-Account` header and reads within that account's reach; a call naming no account, with the service token,
-  sees every project.
+  `Acting-Account` header and reads within that account's reach; a call naming no account, or one that is no
+  account's id, reaches no project.
 - **What it reads.** The event stream (「Events」), under the prefix like every call the screen makes. No
   notice a console raises, no WebSocket, no share page, no sidebar count, no other service called and no route
   relayed outside the prefix.
@@ -318,7 +316,7 @@ binary (a deployment's root); then `BMO_REVIEW_<TABLE>__<KEY>` in the environmen
 | `store` | `path` | the SQLite file the reviews, comments, filings and events stand in |
 | `projects` | a list of `name`, `checkout` | the projects: each checkout that can be read, under the name it is asked by |
 | `job` | `address`, `token` | bmo-job's base address and the token it takes |
-| `account` | `address`, `token` | the account service's base address and the token it takes, asked which projects a reader reaches; an empty address or token asks no account service and a reader naming an account sees no project |
+| `account` | `address`, `token` | the account service's base address and the token it takes, asked which projects a reader reaches; an empty address or token asks no account service and no reader sees a project |
 | `receiver` | `address`, `token` | the receiver's base address and the token it takes, asked by the hosted tool alone for the account a call acts for; an empty address leaves every call of the tool refused |
 | `console` | `token` | the console credential; empty, the console reaches nothing |
 | `console` | `folder` | the folder the console bundle's build writes, read from where the process starts where it is relative |

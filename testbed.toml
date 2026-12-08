@@ -73,24 +73,17 @@ id = "console-bundle"
 dir = "client"
 command = "bun install --frozen-lockfile && bun run bundle && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/client\" && mkdir -p \"$release\" && rm -rf \"$release/dist\" && cp -r dist \"$release/\""
 
-# The review service's MCP server registered with the tool host as an external server, under this service's name,
-# once the service is up, so a session holding review.code reaches its tools as review/<tool> and the tool brief
-# hands it the bmo-review skill with its first call (docs/api.md, 「The harness plugin」).
+# The tool host holds no external server of this service: one that names no account would read for nobody, so a
+# registration an earlier release put is taken back (docs/api.md, 「The harness plugin」).
 [[deploy.step]]
-id = "register-tools"
+id = "withdraw-external-server"
 phase = "after-health"
 command = '''
 set -eu
-"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" put --mcp deploy/review.server.toml --service bmo-review --allow review.code
-'''
-
-# The registration taken back when the service is taken off this machine.
-[[deploy.step]]
-id = "tools-withdraw"
-phase = "removal"
-command = '''
-set -eu
-"$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket" take review --service bmo-review
+pocket="$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket"
+if "$pocket" list --json | jq -e 'any(.[]; .name == "review" and .service == "bmo-review")' >/dev/null; then
+  "$pocket" take review --service bmo-review
+fi
 '''
 
 # The hosted tool placed in its folder's .placed/, the folder the tool host reads: the executable the release's bin/

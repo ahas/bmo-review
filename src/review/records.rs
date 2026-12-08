@@ -116,7 +116,7 @@ pub async fn reviews(
   let rows: Vec<ReviewRow> = sqlx::query_as(&format!(
     "{REVIEW} WHERE (?1 IS NULL OR r.project_name = ?1) AND (?2 IS NULL OR r.revision = ?2) \
      AND (?3 IS NULL OR r.state = ?3) AND (?4 IS NULL OR r.id < ?4) \
-     AND (?6 IS NULL OR r.project_name IN (SELECT value FROM json_each(?6))) ORDER BY r.id DESC LIMIT ?5"
+     AND r.project_name IN (SELECT value FROM json_each(?6)) ORDER BY r.id DESC LIMIT ?5"
   ))
   .bind(query.project_name.as_deref())
   .bind(query.revision.as_deref())

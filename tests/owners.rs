@@ -1,6 +1,7 @@
 //! Whose projects a reader sees through the console (`docs/api.md`, 「The console face」, 「Whose projects a reader
 //! sees」): the projects the store's relation checks grant the reader's account, every one where it grants every
-//! one, and nothing where no account service answers. The role only opens the screen; it is no reach of its own.
+//! one, and nothing where no account service answers. The role only opens the screen, and the service token reaches
+//! nothing by itself: a call at a route's own path reads within the reach of the account it acts for.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,6 +24,8 @@ const CONSOLE: &str = "console-test-credential";
 pub(crate) const ACCOUNT: &str = "account-test-token";
 /// The reader's account, as the console names it with the owner key.
 const MEMBER: i64 = 7;
+/// The account the reviews are opened for at the service's own path, granted every project.
+const OPENER: i64 = 8;
 
 /// A checkout of one commit at `folder`, its HEAD's hash. Each git run ends before the next starts.
 pub(crate) fn checkout(folder: &Path) -> String {
@@ -167,11 +170,28 @@ fn names(page: &Value, key: &str) -> Vec<String> {
     .collect()
 }
 
-/// A review opened at the service's own path, on `project` at `revision`: its id.
+/// A GET of `path` at the service's own path with the service token, naming `account` in the acting-account header
+/// where one is given: its status and its body.
+async fn read_own(address: &str, path: &str, account: Option<i64>) -> (u16, Value) {
+  let mut request = reqwest::Client::new()
+    .get(format!("{address}{path}"))
+    .bearer_auth(SERVICE)
+    .header(header::ACCEPT, "application/json");
+  if let Some(account) = account {
+    request = request.header("Acting-Account", account.to_string());
+  }
+  let answered = request.send().await.expect("the service answers");
+  let status = answered.status().as_u16();
+
+  (status, answered.json().await.unwrap_or(Value::Null))
+}
+
+/// A review opened at the service's own path for the opener's account, on `project` at `revision`: its id.
 async fn open_review(address: &str, project: &str, revision: &str) -> i64 {
   let answered = reqwest::Client::new()
     .post(format!("{address}/reviews"))
     .bearer_auth(SERVICE)
+    .header("Acting-Account", OPENER.to_string())
     .json(
       &json!({ "projectName": project, "revision": revision, "title": "A look", "authorName": "agent-a" }),
     )
@@ -189,6 +209,7 @@ async fn a_reader_reads_only_the_projects_the_store_grants_them() {
   let heads = stand_projects(&folder);
   let mut reaches = HashMap::new();
   reaches.insert(MEMBER, vec!["project-a".to_owned()]);
+  reaches.insert(OPENER, vec!["project-a".to_owned(), "project-b".to_owned()]);
   let address = serve(&folder, "service", &account_service(reaches).await).await;
   let theirs = open_review(&address, "project-a", &heads["project-a"]).await;
   let others = open_review(&address, "project-b", &heads["project-b"]).await;
@@ -261,4 +282,37 @@ async fn a_reader_sees_nothing_without_an_account_service_that_answers() {
   let (status, projects) = read(&unnamed, "/projects", "member", MEMBER).await;
   assert_eq!(status, 200, "{projects}");
   assert!(names(&projects, "name").is_empty());
+}
+
+#[tokio::test]
+async fn the_service_token_reaches_nothing_by_itself() {
+  let folder = scratch("owners-own-path");
+  let heads = stand_projects(&folder);
+  let mut reaches = HashMap::new();
+  reaches.insert(MEMBER, vec!["project-a".to_owned()]);
+  reaches.insert(OPENER, vec!["project-a".to_owned(), "project-b".to_owned()]);
+  let address = serve(&folder, "service", &account_service(reaches).await).await;
+  let review = open_review(&address, "project-b", &heads["project-b"]).await;
+
+  // Naming no account, or one that is no account's id, reaches no project, review or event.
+  for account in [None, Some(-1)] {
+    let (status, projects) = read_own(&address, "/projects", account).await;
+    assert_eq!(status, 200, "{projects}");
+    assert!(names(&projects, "name").is_empty(), "{account:?}: {projects}");
+
+    let (status, refused) = read_own(&address, &format!("/reviews/{review}"), account).await;
+    assert_eq!((status, refused["code"].as_str()), (404, Some("not-found")), "{account:?}");
+
+    let (_, reviews) = read_own(&address, "/reviews", account).await;
+    assert_eq!(reviews["items"].as_array().map(Vec::len), Some(0), "{account:?}: {reviews}");
+
+    let (_, events) = read_own(&address, "/events", account).await;
+    assert_eq!(events["items"].as_array().map(Vec::len), Some(0), "{account:?}: {events}");
+  }
+
+  // An account named reads within the reach the store grants it.
+  let (_, projects) = read_own(&address, "/projects", Some(MEMBER)).await;
+  assert_eq!(names(&projects, "name"), ["project-a"]);
+  assert_eq!(read_own(&address, &format!("/reviews/{review}"), Some(MEMBER)).await.0, 404);
+  assert_eq!(read_own(&address, &format!("/reviews/{review}"), Some(OPENER)).await.0, 200);
 }

@@ -26,8 +26,8 @@ const SERVICE = "review";
 // The most one page of a list holds.
 const PAGE = 1_000;
 
-// The path every call stands under: the console's prefix, the manifest's API prefix, where the service guards the
-// reader's role (docs/api.md, 「The console face」).
+// The path every call stands under: the console's prefix, the manifest's API prefix, where the service reads within
+// the reach of the account the console names (docs/api.md, 「The console face」).
 const PREFIX = "/screen";
 
 function address(path: string): string {
