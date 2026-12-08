@@ -244,8 +244,8 @@ session's issuer wrote and no argument can change, and reads the `account` the h
 - the call goes on naming that account in the `Acting-Account` header, so the service reads within the account's
   own reach, answered by the account service's relation checks (「Whose projects a reader sees」); a holder the
   store grants nothing is answered within an empty reach, not refused;
-- a session naming no holder, a receiver that is not named, and a receiver that cannot be asked — a holder it
-  refuses, an unreachable receiver — are each refused with the sentence saying which, and the service is not
+- a session naming no holder, a receiver that is not named, and a receiver that cannot be asked (a holder it
+  refuses, an unreachable receiver) are each refused with the sentence saying which, and the service is not
   called;
 - no entry takes an argument naming a person, an account or an owner, and the tool holds no permission rule of its
   own: who a holder reaches is the store's answer, not the tool's.

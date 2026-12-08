@@ -5,7 +5,7 @@ tree, and keeps reviews: each a titled thread about one revision of one project,
 review, a folder, a file, a line or a range of lines of that revision.
 
 The tool acts as the account the session record's holder acts for, resolved of the receiver before anything is
-read, and answers within the reach that account's relations grant — the platform's source is read by whoever the
+read, and answers within the reach that account's relations grant: the platform's source is read by whoever the
 store lets reach it. Nothing names a person or an account, and none is asked for: the session record this call
 comes under decides it.
 
