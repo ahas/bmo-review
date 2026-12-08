@@ -15,9 +15,9 @@ The common wire format and the API design rules are bmo-chat's `docs/conventions
   token is answered 401 `unauthorized`. An empty token in the settings lets no caller in.
 - **Every route is answered again under `/screen`,** the console's prefix (「The console face」), to the console
   credential (`[console] token`) alone and held there to the screen's role and owner key, as the console face
-  guards it. A route answers under the prefix as it answers at its own path, but that a member reads only the
-  projects their account owns (「The console face」, 「Whose projects a reader sees」). Where no console face
-  stands, nothing is answered under the prefix.
+  guards it. A route answers under the prefix as it answers at its own path, but that a reader reads only the
+  projects the account service's relation checks grant their account (「The console face」, 「Whose projects a
+  reader sees」). Where no console face stands, nothing is answered under the prefix.
 - **Bodies are JSON, both ways, with field names in camelCase.**
 - **Times are integers of epoch milliseconds,** each field ending in `At`, and a commit's time is `at`.
 - **A failure** is a non-2xx answer whose body is `code`, a kebab-case code a caller matches on, and `error`, an
@@ -161,24 +161,24 @@ open and migrated.
 | 422 | `not-a-name` | the definition search does not take the word |
 | 422 | `filing-refused` | the job service refused the item |
 | 500 | `failed` | the service failed; the sentence is the failure |
-| 502 | `upstream-failed` | the job service could not be reached or failed, or, for a member's call under `/screen`, the agency |
+| 502 | `upstream-failed` | the job service could not be reached or failed, or, for a call naming an account, the account service |
 
 ## Calls this service makes
 
 Each unit is reached only through the client it publishes, at the base address and with the token the settings
-name, or the file they name holds, and its contract is that unit's own document.
+name, and its contract is that unit's own document.
 
 - **bmo-job,** through `bmo-job-client`, taken from its checkout beside this one: `POST /items` for a filing, with the caller's `title`,
   its `brief` as the item's `goal`, its `queueName`, and as `labels` the review's `reviewId`, `projectName` and `revision`; this service
   reads the item's `id`.
-- **The agency,** through `bmo-agency-client`, taken from its checkout beside this one: `GET /repositories`, with
-  no owner's headers, as the deployment's own caller, for a member's call under `/screen` alone; this service reads
-  each repository's `name` and `ownerAccount` (「Whose projects a reader sees」). What it answered is kept two
-  seconds at most and shared by every member's call, and a call it has not answered in five seconds counts as not
-  answered.
+- **The account service,** through `bmo-web-client`, taken from its checkout beside this one: `POST /relations/checks`,
+  as the deployment's own caller, for a call naming an account; this service asks `viewer` on
+  `agency/repository:<name>` for each project the settings name and reads which of them the store grants the account
+  (「Whose projects a reader sees」). What it answered is kept two seconds at most per account, and a call it has
+  not answered in five seconds counts as not answered.
 - **The receiver,** through `receiver-client`, taken from its checkout beside this one: `GET /acting-account`
   with the session's holder as `supervisor`, from the hosted tool alone, before each call (「The hosted tool」);
-  the tool reads `administrator` and `personalTurn`.
+  the tool reads the `account` the holder acts as.
 - **git,** run in a project's checkout as `docs/code-review.md` 「How git is called」 states, reading only.
 - **Its own store,** the SQLite file the settings name, migrated from `migrations/` at start.
 
@@ -222,8 +222,8 @@ The service's verbs also stand as a tool of the tool host, `code-review`, in `to
 an input and an output schema for each entry, and its manual. The executable is the service's own binary, run
 as `bmo-review tool`, one process for each call under the host's call protocol 1: it reads the call from standard
 input and writes the tool result to standard output. The entries stand under the namespace `bmo` and ask the
-capability `room.tools`, so every supervisor's session lists them; who may call one is judged for each call, as
-below, and never by the listing.
+capability `room.tools`, so every supervisor's session lists them; the account a call acts for is resolved for each
+call, as below, and never by the listing.
 
 **Its entries** are the harness plugin's tools by the same names, inputs and outputs, each the same thin call
 of one route through the client: `review_projects`, `review_commits`, `review_diff`, `review_reviews` and
@@ -239,18 +239,18 @@ service's own caller, carrying the review's three labels and nothing else: no ro
 filer's account, no work order and no repository it is checked against. A supervisor files an item through its
 own filing, which sets each of those from its turn; the filing stays a tool of the harness plugin alone.
 
-**Who may call it: the platform administrator, in a turn of his own words alone.** The projects are the
-platform's own source among others, and the store is one for the whole deployment, so the tool acts for nobody
-but him. Before any entry calls the service, the tool asks the receiver's `GET /acting-account` for the session
-record's `holderName`, the name the session's issuer wrote and no argument can change:
+**Who may call it: any session, acting within the reach its holder's account is granted.** Before any entry calls
+the service, the tool asks the receiver's `GET /acting-account` for the session record's `holderName`, the name the
+session's issuer wrote and no argument can change, and reads the `account` the holder acts as:
 
-- the call is answered only where the receiver answers `administrator` true and `personalTurn` true: the holder
-  acts as the platform administrator's account, and every word of the turn it carries now is his own;
-- a turn whose words are not all his own, a turn the receiver says nothing of, a holder that is any other
-  account's, a holder the receiver refuses, a session naming no holder, and a receiver that cannot be asked are
-  each refused with the sentence saying which, and the service is not called;
-- no entry takes an argument naming a person, an account or an owner, and none falls back to the administrator
-  where the holder stands for nobody.
+- the call goes on naming that account in the `Acting-Account` header, so the service reads within the account's
+  own reach, answered by the account service's relation checks (「Whose projects a reader sees」); a holder the
+  store grants nothing is answered within an empty reach, not refused;
+- a session naming no holder, a receiver that is not named, and a receiver that cannot be asked — a holder it
+  refuses, an unreachable receiver — are each refused with the sentence saying which, and the service is not
+  called;
+- no entry takes an argument naming a person, an account or an owner, and the tool holds no permission rule of its
+  own: who a holder reaches is the store's answer, not the tool's.
 
 A call reads the deployment's settings from the data root the record's variable `BMO_DATA_DIR` names: the
 built-in defaults, then that root's `env/review.toml`, the file each release links as `settings.local.toml`; the
@@ -274,17 +274,20 @@ review chooses within it.
 - **The bundle.** Named `code`, its title the word `code.title.screen` and a review icon, its one screen under
   `/code`, relayed as the service `review` with its calls under the prefix `/screen`, its entry standing in the
   console sidebar's `application` section, among the applications a reader works in, since each reader sees the
-  repositories of their own account alone.
-- **Its readers.** Every member and administrator holding an owner key, the account the console names with
-  `Owner-Key`. A review or a comment is signed with the name its writer gives, never the account.
-- **Whose projects a reader sees.** A call under the prefix whose `Owner-Role` is `administrator` sees every
-  project the settings name, and the service asks the agency nothing for it. A member sees a project only where a
-  repository of the same name stands among the agency's repositories with its `ownerAccount` the account
-  `Owner-Key` names: a repository with no owner, one another account owns or one an organisation unit owns is not
-  theirs. Every route under the prefix holds a member to it (「Projects」, 「Reviews」, 「Events」). Where the
-  settings name no agency, or name a token file that cannot be read, a member sees no project; where the agency
-  refuses or does not answer, a member's call is answered `upstream-failed`, which the screen says in its pack's
-  words. A call at a route's own path, with the service token, sees every project.
+  projects their account is granted.
+- **Its readers.** Every reader holding an owner key, the account the console names with `Owner-Key`; the screen's
+  role only opens the screen, it is no reach of its own. A review or a comment is signed with the name its writer
+  gives, never the account.
+- **Whose projects a reader sees.** The service asks the account service's relation checks for the account
+  `Owner-Key` names: one `viewer` on `agency/repository:<name>` for each project the settings name, and a project
+  stands in the reader's reach where the store answers allowed. The store's own rules decide what passes with the
+  relation — an owner, an editor, a platform administrator, a unit head — so the service holds no permission rule
+  of its own and asks nothing of any role. Every route under the prefix holds a reader to it (「Projects」,
+  「Reviews」, 「Events」). Where the settings name no account service, or name one whose token is empty, a reader
+  naming an account sees no project; where it refuses or does not answer, the call is answered `upstream-failed`,
+  which the screen says in its pack's words. A call at a route's own path names the account it acts for in the
+  `Acting-Account` header and reads within that account's reach; a call naming no account, with the service token,
+  sees every project.
 - **What it reads.** The event stream (「Events」), under the prefix like every call the screen makes. No
   notice a console raises, no WebSocket, no share page, no sidebar count, no other service called and no route
   relayed outside the prefix.
@@ -315,9 +318,8 @@ binary (a deployment's root); then `BMO_REVIEW_<TABLE>__<KEY>` in the environmen
 | `store` | `path` | the SQLite file the reviews, comments, filings and events stand in |
 | `projects` | a list of `name`, `checkout` | the projects: each checkout that can be read, under the name it is asked by |
 | `job` | `address`, `token` | bmo-job's base address and the token it takes |
-| `agency` | `address` | the agency's base address, the port it answers its routes on; empty, no agency is asked |
-| `agency` | `token_file` | the file holding the token the agency takes, read once at start, from where the process starts where it is relative; empty or unreadable, no agency is asked |
-| `receiver` | `address`, `token` | the receiver's base address and the token it takes, asked by the hosted tool alone; an empty address leaves every call of the tool refused |
+| `account` | `address`, `token` | the account service's base address and the token it takes, asked which projects a reader reaches; an empty address or token asks no account service and a reader naming an account sees no project |
+| `receiver` | `address`, `token` | the receiver's base address and the token it takes, asked by the hosted tool alone for the account a call acts for; an empty address leaves every call of the tool refused |
 | `console` | `token` | the console credential; empty, the console reaches nothing |
 | `console` | `folder` | the folder the console bundle's build writes, read from where the process starts where it is relative |
 | `limits` | `file_bytes`, `binary_probe` | the body ceiling, and how far into a file a NUL marks it binary |

@@ -1,7 +1,7 @@
 # The code review service's hosted tool (docs/api.md, 「The hosted tool」): the harness plugin's tools as entries a
 # supervisor calls, each one call of one route under the route's own names and fields, filing an item left to the
-# plugin alone. Every call is answered for the platform administrator in a turn of his own words alone, judged
-# from the session record's holder by the receiver; no argument names a person, an account or an owner. The
+# plugin alone. Every call resolves the account it acts for from the session record's holder by the receiver and
+# answers within that account's store-granted reach; no argument names a person, an account or an owner. The
 # executable is the service's own binary, run as `bmo-review tool`; the repository's test holds every entry here
 # to the executable answering it and to the schemas kept beside this manifest.
 

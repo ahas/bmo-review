@@ -1,12 +1,12 @@
 //! `bmo-review tool`: the service's verbs as the entries of one tool of the tool host, `code-review`, protocol 1,
 //! a process per call (`docs/api.md`, 「The hosted tool」). Its entries are the harness plugin's tools the plugin's
 //! table marks hosted, each the same thin call of one route through the service's own client; this module adds
-//! only the reading of the host's call and the one judgement every call passes before the service is called.
+//! only the reading of the host's call and the one resolution every call passes before the service is called.
 //!
-//! The judgement: the session record's holder, never an argument, is asked of the receiver, and the call goes on
-//! only where the receiver answers that holder as the platform administrator's account carrying a turn of his own
-//! words alone. The store is one for the whole deployment and its projects are the platform's own source, so
-//! nobody else is acted for, and no holder standing for nobody falls back to the administrator.
+//! The resolution: the session record's holder, never an argument, is asked of the receiver for the account he
+//! acts as, and the call goes on naming that account, so the service reads within the account's own reach. The
+//! tool holds no permission rule of its own: who a holder reaches is the account service's relation checks'
+//! answer, and a holder the receiver cannot answer for is refused before the service is called.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -85,14 +85,14 @@ fn failure(why: &str) -> Value {
   refusal(&format!("ERROR: {why}"))
 }
 
-/// Whether `holder` may be acted for: refused, in the sentence the caller reads, unless the receiver answers it as
-/// the platform administrator's account carrying a turn of his own words alone.
-async fn judged(receiver: &Peer, holder: &str) -> Result<(), String> {
+/// The account the session's holder acts as, resolved of the receiver: refused, in the sentence the caller reads,
+/// where the session names no holder, no receiver is named, or the receiver cannot be asked.
+async fn acting_account(receiver: &Peer, holder: &str) -> Result<i64, String> {
   if holder.trim().is_empty() {
     return Err("the session names no one holding it, so the call has no one to act for".to_owned());
   }
   if receiver.address.trim().is_empty() {
-    return Err("the settings name no receiver, so whose turn this is cannot be judged".to_owned());
+    return Err("the settings name no receiver, so the call has no one to act for".to_owned());
   }
 
   let asked = |why: String| format!("the receiver could not be asked: {why}");
@@ -106,24 +106,7 @@ async fn judged(receiver: &Peer, holder: &str) -> Result<(), String> {
     .await
     .map_err(|why| asked(why.to_string()))?;
 
-  if !acting.administrator {
-    return Err(format!(
-      "{holder} acts for an account that is not the platform administrator's: the code review tool reads the \
-       platform's source and its reviews for the administrator alone"
-    ));
-  }
-
-  match acting.personal_turn {
-    Some(true) => Ok(()),
-    Some(false) => Err(format!(
-      "{holder} is answering a turn whose words are not all the administrator's own: the code review tool \
-       answers a turn of his own words alone"
-    )),
-    None => Err(format!(
-      "the receiver said nothing of whose words {holder} is answering, so the turn cannot be judged: the code \
-       review tool answers a turn of the administrator's own words alone"
-    )),
-  }
+  Ok(acting.account)
 }
 
 /// The tool's answer to one call as the host hands it.
@@ -151,15 +134,17 @@ pub async fn answer(input: &str) -> Value {
     Err(why) => return failure(&why.to_string()),
   };
 
-  if let Err(why) = judged(&settings.receiver, &handed.session.holder_name).await {
-    return refusal(&why);
-  }
+  let account = match acting_account(&settings.receiver, &handed.session.holder_name).await {
+    Ok(account) => account,
+    Err(why) => return refusal(&why),
+  };
 
   let client =
     match ReviewClient::new(&format!("http://{}", settings.server.listen), &settings.server.token) {
       Ok(client) => client,
       Err(why) => return failure(&why.to_string()),
     };
+  let client = client.with_acting_account(account);
 
   match entry.call(client, handed.arguments.unwrap_or_else(|| json!({}))).await {
     Ok(answered) => json!({

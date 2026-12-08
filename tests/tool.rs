@@ -1,11 +1,12 @@
 //! The hosted tool (`docs/api.md`, 「The hosted tool」), called as the tool host calls it, over the service's own
-//! routes on a scratch store and a stand-in receiver.
+//! routes on a scratch store, a stand-in receiver and a stand-in account service.
 //!
-//! Who may be acted for is the rule under every entry: the session record's holder, asked of the receiver, and a
-//! call answered only for the platform administrator's account in a turn of his own words alone. These tests hold
-//! every entry to answering there through the service's routes, and every other answer of the receiver to a
-//! refusal before the service is called. The manifest, the schemas kept beside it and the entries the executable
-//! answers are held to one another, and the filing is held out of all three.
+//! Who a call acts for is the session record's holder, asked of the receiver for the account he acts as, and the
+//! call goes on naming that account; the service then reads within the account's own reach, answered by the
+//! account service's relation checks. These tests hold every entry to answering within the acting account's reach,
+//! and every identity failure of the receiver to a refusal before the service is called. The manifest, the schemas
+//! kept beside it and the entries the executable answers are held to one another, and the filing is held out of all
+//! three.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,27 +24,37 @@ use bmo_review::tool::{NAMESPACE, TOOL, answer, entries, full_name, schema_files
 use config::{Config, File, FileFormat};
 use serde_json::{Value, json};
 
-use crate::owners::checkout;
+use crate::owners::{ACCOUNT, account_service, checkout};
 use crate::screen::scratch;
 
 const SERVICE: &str = "service-test-token";
 const RECEIVER: &str = "receiver-test-token";
 /// The project the scratch service reads.
 const PROJECT: &str = "project-a";
+/// The account the stand-in receiver resolves the reviewing holder to, and the one the stand-in account service
+/// grants the project to.
+const GRANTED: i64 = 1;
 
-/// The holders the stand-in receiver knows, each answered as its name says.
-const OWN_TURN: &str = "admin-own-turn";
-const GROUP_TURN: &str = "admin-group-turn";
-const UNSAID_TURN: &str = "admin-unsaid-turn";
-const MEMBER: &str = "member-own-turn";
-const UNSAID_STANDING: &str = "standing-unsaid";
+/// The holders the stand-in receiver knows: the reviewer, granted the project; a limited holder, granted nothing;
+/// and a stranger the receiver refuses.
+const REVIEWER: &str = "reviewer";
+const LIMITED: &str = "limited";
 const STRANGER: &str = "stranger";
 
 /// The holders the stand-in receiver was asked for, each with the bearer it was asked with.
 type Asked = Arc<Mutex<Vec<(String, String)>>>;
 
-/// The receiver's acting-account route as each holder above is answered: its administrator standing and what it
-/// says of the turn, a field it leaves out left out, and a holder it does not know refused as the receiver does.
+/// The account the stand-in receiver resolves `holder` to, none for a holder it refuses.
+fn account_of(holder: &str) -> Option<i64> {
+  match holder {
+    REVIEWER => Some(GRANTED),
+    LIMITED => Some(GRANTED + 1),
+    _ => None,
+  }
+}
+
+/// The receiver's acting-account route, answered with the account the holder acts as and the standing the receiver
+/// always answers, a holder it does not know refused as the receiver does.
 async fn acting_account(
   State(asked): State<Asked>,
   headers: HeaderMap,
@@ -57,23 +68,18 @@ async fn acting_account(
 
   asked.lock().expect("the record is held").push((holder.clone(), bearer.to_owned()));
 
-  let said = match holder.as_str() {
-    OWN_TURN => json!({ "administrator": true, "personalTurn": true }),
-    GROUP_TURN => json!({ "administrator": true, "personalTurn": false }),
-    UNSAID_TURN => json!({ "administrator": true }),
-    MEMBER => json!({ "administrator": false, "personalTurn": true }),
-    UNSAID_STANDING => json!({ "personalTurn": true }),
-    _ => {
+  match account_of(&holder) {
+    Some(account) => {
+      let said = json!({ "supervisor": holder, "account": account, "administrator": false });
+
+      Json(said).into_response()
+    }
+    None => {
       let refused = json!({ "code": "unknown-supervisor", "error": "no supervisor of that name" });
 
-      return (StatusCode::NOT_FOUND, Json(refused)).into_response();
+      (StatusCode::NOT_FOUND, Json(refused)).into_response()
     }
-  };
-  let mut said = said;
-
-  said["supervisor"] = json!(holder);
-  said["account"] = json!(1);
-  Json(said).into_response()
+  }
 }
 
 /// A router served on a port of its own until its runtime ends, answered at its address.
@@ -96,12 +102,13 @@ async fn receiver() -> (String, Asked) {
   (format!("http://{}", served(routes).await), asked)
 }
 
-/// The service over one project's checkout under `folder`, on a scratch store: its `host:port` and the project's
-/// HEAD.
-async fn service(folder: &Path) -> (String, String) {
+/// The service over one project's checkout under `folder`, on a scratch store, asking the account service at
+/// `account`: its `host:port` and the project's HEAD.
+async fn service(folder: &Path, account: &str) -> (String, String) {
   let head = checkout(&folder.join(PROJECT));
   let settings = format!(
-    "[server]\ntoken = '{SERVICE}'\n\n[[projects]]\nname = '{PROJECT}'\ncheckout = '{}'\n",
+    "[server]\ntoken = '{SERVICE}'\n\n[account]\naddress = '{account}'\ntoken = '{ACCOUNT}'\n\n[[projects]]\n\
+     name = '{PROJECT}'\ncheckout = '{}'\n",
     folder.join(PROJECT).display()
   );
 
@@ -178,40 +185,48 @@ async fn reviews(listen: &str) -> Vec<Value> {
   page["items"].as_array().expect("a page's items").clone()
 }
 
+/// A stand-in account service granting the project to the account the reviewer acts as.
+async fn granted_account_service() -> String {
+  let mut reaches = HashMap::new();
+  reaches.insert(GRANTED, vec![PROJECT.to_owned()]);
+  account_service(reaches).await
+}
+
 #[tokio::test]
-async fn the_administrator_in_a_turn_of_his_own_words_reaches_every_entry_through_the_routes() {
-  let folder = scratch("tool-own-turn");
-  let (listen, head) = service(&folder).await;
+async fn a_holder_reaches_every_entry_within_the_reach_the_store_grants_their_account() {
+  let folder = scratch("tool-reach");
+  let account = granted_account_service().await;
+  let (listen, head) = service(&folder, &account).await;
   let (receiver, asked) = receiver().await;
   let root = data_root(&folder, &listen, &receiver);
 
-  let projects = call(&root, "review_projects", OWN_TURN, json!({})).await;
+  let projects = call(&root, "review_projects", REVIEWER, json!({})).await;
   assert_eq!(answered(&projects)["items"][0]["name"], json!(PROJECT));
 
-  let commits = call(&root, "review_commits", OWN_TURN, json!({ "projectName": PROJECT })).await;
+  let commits = call(&root, "review_commits", REVIEWER, json!({ "projectName": PROJECT })).await;
   assert_eq!(answered(&commits)["items"][0]["id"], json!(head));
 
   let diff =
-    call(&root, "review_diff", OWN_TURN, json!({ "projectName": PROJECT, "commitId": head })).await;
+    call(&root, "review_diff", REVIEWER, json!({ "projectName": PROJECT, "commitId": head })).await;
   assert_eq!(answered(&diff)["id"], json!(head));
 
   let opened = call(
     &root,
     "review_create",
-    OWN_TURN,
+    REVIEWER,
     json!({ "projectName": PROJECT, "revision": head, "title": "A look", "authorName": "reviewer" }),
   )
   .await;
   let review_id = answered(&opened)["id"].as_i64().expect("the review's id");
 
   let comment = json!({ "reviewId": review_id, "path": "README.md", "line": 1, "text": "Fine.", "authorName": "reviewer" });
-  let commented = call(&root, "review_comment", OWN_TURN, comment).await;
+  let commented = call(&root, "review_comment", REVIEWER, comment).await;
   assert_eq!(answered(&commented)["text"], json!("Fine."));
 
-  let listed = call(&root, "review_reviews", OWN_TURN, json!({ "projectName": PROJECT })).await;
+  let listed = call(&root, "review_reviews", REVIEWER, json!({ "projectName": PROJECT })).await;
   assert_eq!(answered(&listed)["items"][0]["id"], json!(review_id));
 
-  let thread = call(&root, "review_review", OWN_TURN, json!({ "reviewId": review_id })).await;
+  let thread = call(&root, "review_review", REVIEWER, json!({ "reviewId": review_id })).await;
   assert_eq!(answered(&thread)["review"]["id"], json!(review_id));
   assert_eq!(answered(&thread)["comments"]["items"].as_array().map(Vec::len), Some(1));
 
@@ -220,11 +235,11 @@ async fn the_administrator_in_a_turn_of_his_own_words_reaches_every_entry_throug
   assert!(
     held
       .iter()
-      .all(|(holder, bearer)| holder == OWN_TURN && *bearer == format!("Bearer {RECEIVER}")),
+      .all(|(holder, bearer)| holder == REVIEWER && *bearer == format!("Bearer {RECEIVER}")),
     "the receiver is asked for the record's own holder, with the receiver's token: {held:?}"
   );
 
-  let refused = call(&root, "review_comment", OWN_TURN, json!({ "reviewId": review_id })).await;
+  let refused = call(&root, "review_comment", REVIEWER, json!({ "reviewId": review_id })).await;
   assert!(
     refusal(&refused).contains("bad-request"),
     "the service's refusal is the plugin's error shape"
@@ -232,45 +247,53 @@ async fn the_administrator_in_a_turn_of_his_own_words_reaches_every_entry_throug
 }
 
 #[tokio::test]
-async fn every_other_holder_and_turn_is_refused_before_the_service_is_called() {
+async fn a_holder_the_store_grants_nothing_reads_no_project_and_is_not_refused() {
+  let folder = scratch("tool-empty");
+  let account = granted_account_service().await;
+  let (listen, _head) = service(&folder, &account).await;
+  let (receiver, _asked) = receiver().await;
+  let root = data_root(&folder, &listen, &receiver);
+
+  let projects = call(&root, "review_projects", LIMITED, json!({})).await;
+
+  assert_eq!(
+    answered(&projects)["items"].as_array().map(Vec::len),
+    Some(0),
+    "a holder the store grants nothing is answered within its own reach, not refused: {projects}"
+  );
+}
+
+#[tokio::test]
+async fn identity_failures_are_refused_before_the_service_is_called() {
   let folder = scratch("tool-refused");
-  let (listen, head) = service(&folder).await;
+  let account = granted_account_service().await;
+  let (listen, head) = service(&folder, &account).await;
   let (receiver, asked) = receiver().await;
   let root = data_root(&folder, &listen, &receiver);
   let opening =
     json!({ "projectName": PROJECT, "revision": head, "title": "A look", "authorName": "reviewer" });
-  let cases = [
-    (GROUP_TURN, "not all the administrator's own"),
-    (UNSAID_TURN, "said nothing of whose words"),
-    (MEMBER, "not the platform administrator's"),
-    // The receiver's contract always answers the standing: an answer without it does not read.
-    (UNSAID_STANDING, "the receiver could not be asked"),
-    (STRANGER, "the receiver could not be asked"),
-  ];
 
-  for (holder, said) in cases {
-    let why = refusal(&call(&root, "review_create", holder, opening.clone()).await);
+  // A holder the receiver refuses is refused before the service is called.
+  let why = refusal(&call(&root, "review_create", STRANGER, opening.clone()).await);
 
-    assert!(why.contains(said), "{holder}: {why}");
-  }
-
+  assert!(why.contains("the receiver could not be asked"), "{why}");
   assert!(reviews(&listen).await.is_empty(), "no refused call reached the service");
-  assert_eq!(
-    asked.lock().expect("the record is held").len(),
-    cases.len(),
-    "each was judged by the receiver"
-  );
 
+  // A session naming no holder is refused, and no holder is asked of no one.
+  let asked_before = asked.lock().expect("the record is held").len();
   let no_holder = refusal(&call(&root, "review_projects", "  ", json!({})).await);
+
   assert!(no_holder.contains("names no one holding it"), "{no_holder}");
   assert_eq!(
     asked.lock().expect("the record is held").len(),
-    cases.len(),
+    asked_before,
     "no holder is asked of no one"
   );
 
+  // A data root naming no receiver refuses every call.
   let unnamed = data_root(&folder.join("unnamed"), &listen, "");
-  let no_receiver = refusal(&call(&unnamed, "review_projects", OWN_TURN, json!({})).await);
+  let no_receiver = refusal(&call(&unnamed, "review_projects", REVIEWER, json!({})).await);
+
   assert!(no_receiver.contains("name no receiver"), "{no_receiver}");
 }
 
@@ -332,11 +355,11 @@ async fn the_filing_is_no_entry_of_the_hosted_tool() {
   let folder = scratch("tool-filing");
   let (receiver, asked) = receiver().await;
   let root = data_root(&folder, "127.0.0.1:1", &receiver);
-  let result = call(&root, "review_file_item", OWN_TURN, json!({})).await;
+  let result = call(&root, "review_file_item", REVIEWER, json!({})).await;
 
   assert!(refusal(&result).contains("no entry of this tool is named bmo/review_file_item"));
   assert!(
     asked.lock().expect("the record is held").is_empty(),
-    "nothing is judged for an entry not there"
+    "nothing is resolved for an entry not there"
   );
 }

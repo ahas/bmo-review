@@ -16,7 +16,7 @@ import type { Host } from "./host";
 // stands what answers in the place the display held. The display is for a place that has never answered, so a read asked again
 // over an answer that came back nothing keeps that line standing with no display, its button spinning until the new answer
 // lands, and once every reading of the screen has ended no display stands anywhere on it. The lists are answered from the page
-// as the service answers a member whose account owns no repository, or whose agency does not answer; every other call the
+// as the service answers a reader whose account the store grants no project, or whose account service does not answer; every other call the
 // screen makes goes to the stand-in. Where a reading has to be seen while it runs, its answer is held open for that long. All
 // of it runs over the dev host relaying to it, in the bundle's own Korean pack. Skipped where the browser build is not on the machine.
 
@@ -94,7 +94,7 @@ function refusingUntil(then: unknown): { answer: (route: Route) => Promise<void>
   return {
     answer: async (route) =>
       await route.fulfill(
-        opened ? answered(then) : answered({ code: "upstream-failed", error: "the agency could not be asked whose the repositories are" }, 502)
+        opened ? answered(then) : answered({ code: "upstream-failed", error: "the account service could not be asked which projects the reader reaches" }, 502)
       ),
     open: () => {
       opened = true;

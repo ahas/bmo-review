@@ -19,19 +19,18 @@ path = "review.db"
 address = "http://127.0.0.1:7841"
 token = ""
 
-# The receiver, asked by the hosted tool alone whose account a session's holder acts as and whose words its turn
-# holds (docs/api.md, 「The hosted tool」): its base address and the token it takes. Left empty, every call of the
-# hosted tool is refused.
+# The receiver, asked by the hosted tool alone for the account a session's holder acts as (docs/api.md, 「The
+# hosted tool」): its base address and the token it takes. Left empty, every call of the hosted tool is refused.
 [receiver]
 address = ""
 token = ""
 
-# The agency, asked whose the repositories are for a member's call through the console (docs/api.md, 「The console
-# face」): its base address, and the file holding the token it takes, so no token is copied here. Either left
-# empty, no agency is asked and a member sees no project.
-[agency]
-address = "http://127.0.0.1:3220"
-token_file = ""
+# The account service, asked which projects a reader reaches by its relation checks (docs/api.md, 「The console
+# face」): its base address and the token it takes. Either left empty, no account service is asked and a reader
+# naming an account sees no project.
+[account]
+address = "http://127.0.0.1:3240"
+token = ""
 
 # The console face (docs/api.md, 「The console face」).
 [console]

@@ -254,18 +254,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bmo-agency-client"
-version = "0.0.0"
-dependencies = [
- "bmo-app-transport",
- "reqwest",
- "schemars",
- "serde",
- "serde_json",
- "url",
-]
-
-[[package]]
 name = "bmo-app-transport"
 version = "0.0.0"
 dependencies = [
@@ -311,11 +299,11 @@ name = "bmo-review"
 version = "0.0.0"
 dependencies = [
  "axum",
- "bmo-agency-client",
  "bmo-app-transport",
  "bmo-console-face",
  "bmo-job-client",
  "bmo-text",
+ "bmo-web-client",
  "clap",
  "config",
  "futures-util",
@@ -346,6 +334,18 @@ dependencies = [
  "regex",
  "unicode-normalization",
  "unicode-segmentation",
+ "url",
+]
+
+[[package]]
+name = "bmo-web-client"
+version = "0.0.0"
+dependencies = [
+ "bmo-app-transport",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
  "url",
 ]
 

@@ -24,8 +24,8 @@ const DESCRIPTION: &str = "Code review over git checkouts: projects named as the
   A revision is seven to sixty-four hex characters, HEAD where absent. A file's path stands as the rest of the \
   path. Every failure is answered in the error shape with its status. Every route takes the service token; \
   where a console face stands, every route is answered again under `/screen`, the console's prefix, to the \
-  console credential alone and guarded as bmo-ui's console plugin contract states, a member reading there only \
-  the projects whose repository the agency records as owned by their account, and the console face's \
+  console credential alone and guarded as bmo-ui's console plugin contract states, a reader there reading only \
+  the projects the account service's relation checks grant their account, and the console face's \
   manifest and files are stated under the `console` tag. The \
   harness plugin's tools, each a thin call of one route, are stated under `x-tools`.";
 
@@ -70,7 +70,7 @@ const CODES: &[(&str, u16, &str)] = &[
   (
     "upstream-failed",
     502,
-    "the job service could not be reached or failed, or, for a member's call under /screen, the agency",
+    "the job service could not be reached or failed, or, for a call naming an account, the account service",
   ),
 ];
 

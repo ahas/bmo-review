@@ -25,14 +25,14 @@ axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # The road between units of one machine: the socket beside its own port, and the socket beside each
 # unit it calls.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
-# The agency's published client: whose the repositories are, for a member's call through the console.
-bmo-agency-client = { path = "../agency/crates/client" }
 # The console face, by bmo-ui's console plugin contract: the manifest, the bundle's files and their guard.
 bmo-console-face = { path = "../../base/chat/console-face" }
 # The job service's published client: the items filed from a review.
 bmo-job-client = { path = "../job/crates/client" }
-# The receiver's published client: whose account a hosted tool call's holder acts as, and whose words its turn holds.
+# The receiver's published client: whose account a hosted tool call's holder acts as.
 receiver-client = { path = "../receiver/crates/receiver-client" }
+# The account service's published client: the relation checks that answer which projects a reader reaches.
+bmo-web-client = { path = "../web/server/client" }
 # Text handling the base library serves: a body and an excerpt cut on a character boundary.
 bmo-text = { path = "../../base/text", default-features = false }
 clap = { version = "4.6.7", features = ["derive"] }

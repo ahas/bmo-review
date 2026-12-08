@@ -28,7 +28,7 @@ quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions",
 # The one address PERSONAL-DATA.md allows.
 personal_data_allowed = ["dev@ahas.io"]
 korean_ledger = "korean-ledger.json"
-base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui", "bmo-text", "bmo-job-client", "bmo-agency-client", "receiver-client"]
+base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui", "bmo-text", "bmo-job-client", "receiver-client", "bmo-web-client"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
@@ -106,7 +106,7 @@ cp bin/bmo-review tools/code-review/tool.toml tools/code-review/manual.md tools/
 '''
 
 # The placed tool registered with the tool host under this service's name, carrying the capability its entries ask
-# for; every call is judged for the administrator's own turn by the tool itself.
+# for; every call is resolved for the session holder's own account by the tool itself.
 [[deploy.step]]
 id = "register-code-review-tool"
 phase = "after-health"

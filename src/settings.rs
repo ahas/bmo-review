@@ -30,9 +30,12 @@ pub struct Settings {
   #[serde(default)]
   pub projects: Vec<Project>,
   pub job: Peer,
-  /// The receiver, asked by the hosted tool alone (`docs/api.md`, 「The hosted tool」).
+  /// The receiver, asked by the hosted tool alone for the account a call acts as
+  /// (`docs/api.md`, 「The hosted tool」).
   pub receiver: Peer,
-  pub agency: Agency,
+  /// The account service, asked which projects a reader reaches by its relation checks
+  /// (`docs/api.md`, 「The console face」).
+  pub account: Peer,
   pub console: Console,
   pub limits: Limits,
 }
@@ -75,17 +78,6 @@ pub struct Project {
 pub struct Peer {
   pub address: String,
   pub token: String,
-}
-
-/// The agency, asked whose the repositories are for a member's call through the console (`docs/api.md`, 「The
-/// console face」).
-#[derive(Clone, Debug, Deserialize)]
-pub struct Agency {
-  /// Its base address; an empty one leaves no agency to ask.
-  pub address: String,
-  /// The file holding the token it takes, read once at start; a relative one is read from where the process
-  /// starts, and an empty one leaves no agency to ask.
-  pub token_file: PathBuf,
 }
 
 /// The ceilings of reading a checkout and of what a review and a comment take (`docs/code-review.md`).

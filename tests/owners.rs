@@ -1,6 +1,6 @@
 //! Whose projects a reader sees through the console (`docs/api.md`, 「The console face」, 「Whose projects a reader
-//! sees」): a member the projects whose repository a stand-in agency records as their own account's, an
-//! administrator every one, and a member nothing where no agency answers.
+//! sees」): the projects the store's relation checks grant the reader's account, every one where it grants every
+//! one, and nothing where no account service answers. The role only opens the screen; it is no reach of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -9,8 +9,7 @@ use std::process::Command;
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
-use axum::routing::get;
-use bmo_agency_client::{Repository, RepositoryList};
+use axum::routing::post;
 use bmo_review::http::{Standing, router};
 use bmo_review::settings::Settings;
 use bmo_review::store::Store;
@@ -20,8 +19,9 @@ use crate::screen::{build, installed_layer, scratch};
 
 const SERVICE: &str = "service-test-token";
 const CONSOLE: &str = "console-test-credential";
-const AGENCY: &str = "agency-test-token";
-/// The member's account, as the console names it.
+/// The token the stand-in account service answers to, as a service's `[account] token` names it.
+pub(crate) const ACCOUNT: &str = "account-test-token";
+/// The reader's account, as the console names it with the owner key.
 const MEMBER: i64 = 7;
 
 /// A checkout of one commit at `folder`, its HEAD's hash. Each git run ends before the next starts.
@@ -49,53 +49,46 @@ pub(crate) fn checkout(folder: &Path) -> String {
   git(&["rev-parse", "HEAD"])
 }
 
-/// A repository row as the agency answers it, owned by `account` or by the organisation unit `unit`.
-fn repository(name: &str, account: Option<i64>, unit: Option<i64>) -> Repository {
-  Repository {
-    name: name.to_owned(),
-    label: None,
-    icon: None,
-    owner_account: account,
-    owner_unit: unit,
-    path: format!("/srv/{name}"),
-    node_name: None,
-    prefix_documents: Vec::new(),
-    preamble: None,
-    rules: None,
-    dev_command: None,
-    pin: None,
-    umbrella: false,
-    downgrade_heal: true,
-    sampling: None,
-    sampling_settings: Vec::new(),
-    checkouts: Vec::new(),
-    host: false,
-  }
-}
-
-/// A stand-in agency answering `GET /repositories` to its token: project-a the member's, project-b another
-/// account's and project-c an organisation unit's. Its address.
-async fn agency() -> String {
-  let listed = RepositoryList {
-    items: vec![
-      repository("project-a", Some(MEMBER), None),
-      repository("project-b", Some(MEMBER + 1), None),
-      repository("project-c", None, Some(3)),
-    ],
-    more: false,
-  };
-  let answer = move |headers: HeaderMap| async move {
+/// A stand-in account service answering `POST /relations/checks` to its token: each check allowed where `reaches`
+/// names the subject's account reaching the object's project. Its address.
+pub(crate) async fn account_service(reaches: HashMap<i64, Vec<String>>) -> String {
+  let answer = move |headers: HeaderMap, body: String| async move {
     let bearer = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
 
-    if bearer == Some(&format!("Bearer {AGENCY}")) {
-      Json(listed).into_response()
-    } else {
-      StatusCode::UNAUTHORIZED.into_response()
+    if bearer != Some(&format!("Bearer {ACCOUNT}")) {
+      return StatusCode::UNAUTHORIZED.into_response();
     }
+
+    let asked: Value = serde_json::from_str(&body).unwrap_or_default();
+    let allowed: Vec<bool> = asked["checks"]
+      .as_array()
+      .map(|checks| {
+        checks
+          .iter()
+          .map(|check| {
+            let account = check["subject"]
+              .as_str()
+              .and_then(|subject| subject.strip_prefix("user:"))
+              .and_then(|id| id.parse::<i64>().ok())
+              .unwrap_or(-1);
+            let project = check["object"]
+              .as_str()
+              .and_then(|object| object.strip_prefix("agency/repository:"))
+              .unwrap_or_default();
+
+            reaches
+              .get(&account)
+              .is_some_and(|projects| projects.iter().any(|named| named == project))
+          })
+          .collect()
+      })
+      .unwrap_or_default();
+
+    Json(json!({ "allowed": allowed })).into_response()
   };
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
   let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-  let routes: Router = Router::new().route("/repositories", get(answer));
+  let routes: Router = Router::new().route("/relations/checks", post(answer));
 
   tokio::spawn(async move { axum::serve(listener, routes).await });
 
@@ -119,18 +112,16 @@ fn stand_projects(folder: &Path) -> HashMap<&'static str, String> {
     .collect()
 }
 
-/// A service over the projects under `folder`, asking the agency at `agency` (none where empty); its address.
-async fn serve(folder: &Path, store: &str, agency: &str) -> String {
-  std::fs::write(folder.join("agency.token"), format!("{AGENCY}\n")).expect("the token is written");
-
+/// A service over the projects under `folder`, asking the account service at `account` (none where empty); its
+/// address.
+async fn serve(folder: &Path, store: &str, account: &str) -> String {
   let projects: String = ["project-a", "project-b", "project-c"]
     .iter()
     .map(|name| format!("[[projects]]\nname = '{name}'\ncheckout = '{}'\n", folder.join(name).display()))
     .collect();
   let settings = format!(
-    "[server]\ntoken = '{SERVICE}'\n\n[agency]\naddress = '{agency}'\ntoken_file = '{token}'\n\n\
+    "[server]\ntoken = '{SERVICE}'\n\n[account]\naddress = '{account}'\ntoken = '{ACCOUNT}'\n\n\
      [console]\ntoken = '{CONSOLE}'\nfolder = '{dist}'\n\n{projects}",
-    token = folder.join("agency.token").display(),
     dist = folder.join("dist").display(),
   );
   let settings_folder = folder.join(store);
@@ -150,14 +141,13 @@ async fn serve(folder: &Path, store: &str, agency: &str) -> String {
   address
 }
 
-/// A GET of `path` through the console, by `role` with the member's account as the owner key: its status and its
-/// body.
-async fn read(address: &str, path: &str, role: &str) -> (u16, Value) {
+/// A GET of `path` through the console, by `role` with `account` as the owner key: its status and its body.
+async fn read(address: &str, path: &str, role: &str, account: i64) -> (u16, Value) {
   let answered = reqwest::Client::new()
     .get(format!("{address}/screen{path}"))
     .bearer_auth(CONSOLE)
     .header("Owner-Role", role)
-    .header("Owner-Key", MEMBER.to_string())
+    .header("Owner-Key", account.to_string())
     .header(header::ACCEPT, "application/json")
     .send()
     .await
@@ -194,17 +184,19 @@ async fn open_review(address: &str, project: &str, revision: &str) -> i64 {
 }
 
 #[tokio::test]
-async fn a_member_reads_only_the_projects_their_account_owns() {
+async fn a_reader_reads_only_the_projects_the_store_grants_them() {
   let folder = scratch("owners-member");
   let heads = stand_projects(&folder);
-  let address = serve(&folder, "service", &agency().await).await;
+  let mut reaches = HashMap::new();
+  reaches.insert(MEMBER, vec!["project-a".to_owned()]);
+  let address = serve(&folder, "service", &account_service(reaches).await).await;
   let theirs = open_review(&address, "project-a", &heads["project-a"]).await;
   let others = open_review(&address, "project-b", &heads["project-b"]).await;
 
-  let (status, projects) = read(&address, "/projects", "member").await;
+  let (status, projects) = read(&address, "/projects", "member", MEMBER).await;
   assert_eq!(status, 200, "{projects}");
   assert_eq!(names(&projects, "name"), ["project-a"]);
-  assert_eq!(read(&address, "/projects/project-a/tree", "member").await.0, 200);
+  assert_eq!(read(&address, "/projects/project-a/tree", "member", MEMBER).await.0, 200);
 
   for path in [
     "/projects/project-b/tree".to_owned(),
@@ -212,11 +204,11 @@ async fn a_member_reads_only_the_projects_their_account_owns() {
     "/projects/project-c/tree".to_owned(),
     format!("/reviews/{others}"),
   ] {
-    let (status, refused) = read(&address, &path, "member").await;
+    let (status, refused) = read(&address, &path, "member", MEMBER).await;
     assert_eq!((status, refused["code"].as_str()), (404, Some("not-found")), "{path}");
   }
 
-  let (_, reviews) = read(&address, "/reviews", "member").await;
+  let (_, reviews) = read(&address, "/reviews", "member", MEMBER).await;
   let ids: Vec<i64> = reviews["items"]
     .as_array()
     .expect("a page")
@@ -225,7 +217,7 @@ async fn a_member_reads_only_the_projects_their_account_owns() {
     .collect();
   assert_eq!(ids, [theirs]);
 
-  let (_, events) = read(&address, "/events", "member").await;
+  let (_, events) = read(&address, "/events", "member", MEMBER).await;
   let projects_heard: Vec<&str> = events["items"]
     .as_array()
     .expect("a page")
@@ -234,29 +226,39 @@ async fn a_member_reads_only_the_projects_their_account_owns() {
     .collect();
   assert_eq!(projects_heard, ["project-a"]);
 
-  let (status, every) = read(&address, "/projects", "administrator").await;
-  assert_eq!(status, 200, "{every}");
-  assert_eq!(names(&every, "name"), ["project-a", "project-b", "project-c"]);
+  // The role only opens the screen; it is no reach of its own, so an administrator-role reader of the same
+  // account sees only what that account is granted.
+  let (status, granted) = read(&address, "/projects", "administrator", MEMBER).await;
+  assert_eq!(status, 200, "{granted}");
+  assert_eq!(names(&granted, "name"), ["project-a"]);
 }
 
 #[tokio::test]
-async fn a_member_sees_nothing_without_an_agency_that_answers() {
+async fn a_reader_sees_every_project_where_the_store_grants_every_one() {
+  let folder = scratch("owners-all");
+  stand_projects(&folder);
+  let mut reaches = HashMap::new();
+  reaches.insert(MEMBER, vec!["project-a".to_owned(), "project-b".to_owned(), "project-c".to_owned()]);
+  let address = serve(&folder, "service", &account_service(reaches).await).await;
+
+  let (status, projects) = read(&address, "/projects", "member", MEMBER).await;
+  assert_eq!(status, 200, "{projects}");
+  assert_eq!(names(&projects, "name"), ["project-a", "project-b", "project-c"]);
+}
+
+#[tokio::test]
+async fn a_reader_sees_nothing_without_an_account_service_that_answers() {
   let folder = scratch("owners-none");
   stand_projects(&folder);
   let unanswered = serve(&folder, "unanswered", &silent().await).await;
   let unnamed = serve(&folder, "unnamed", "").await;
 
   for path in ["/projects", "/projects/project-a/tree"] {
-    let (status, refused) = read(&unanswered, path, "member").await;
+    let (status, refused) = read(&unanswered, path, "member", MEMBER).await;
     assert_eq!((status, refused["code"].as_str()), (502, Some("upstream-failed")), "{path}");
   }
 
-  let (status, projects) = read(&unnamed, "/projects", "member").await;
+  let (status, projects) = read(&unnamed, "/projects", "member", MEMBER).await;
   assert_eq!(status, 200, "{projects}");
   assert!(names(&projects, "name").is_empty());
-
-  // The administrator asks no agency.
-  let (status, every) = read(&unanswered, "/projects", "administrator").await;
-  assert_eq!(status, 200, "{every}");
-  assert_eq!(names(&every, "name").len(), 3);
 }

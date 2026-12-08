@@ -175,7 +175,7 @@ pub struct Standing {
   pub events: Events,
   /// The job service's client, at the address the settings name.
   pub job: JobClient,
-  /// The agency, asked whose the repositories are for a member's call through the console.
+  /// The account service, asked which projects a reader reaches by its relation checks.
   pub owners: Arc<Owners>,
   /// The console face, where a console credential is set and the bundle's folder holds a bundle.
   pub face: Option<ConsoleFace>,
@@ -187,7 +187,7 @@ impl Standing {
   pub fn new(settings: Settings, store: Store) -> Result<Self, String> {
     let job = JobClient::new(&settings.job.address, &settings.job.token)
       .map_err(|why| format!("the job service's address does not read: {why}"))?;
-    let owners = Owners::new(&settings.agency)?;
+    let owners = Owners::new(&settings.account, &settings.projects)?;
     let face = console_face(&settings);
 
     Ok(Self {
@@ -233,9 +233,14 @@ impl Call {
     &self.standing
   }
 
-  /// Who the call reads for: the reader the console names on a call through it, everyone at a route's own path.
+  /// Who the call reads for: the reader the console names on a call through it, the account a route's own path
+  /// names by its acting-account header, and everyone where a call names no account.
   pub fn reader(&self) -> Reader {
-    self.request.extensions().get::<Reader>().cloned().unwrap_or(Reader::Everyone)
+    if let Some(reader) = self.request.extensions().get::<Reader>() {
+      return reader.clone();
+    }
+
+    owners::reader_of_call(self.request.headers())
   }
 
   /// The projects the call's reader sees (`docs/api.md`, 「The console face」). What it waits on holds nothing of

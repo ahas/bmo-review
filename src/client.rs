@@ -7,6 +7,7 @@ use reqwest::{Method, RequestBuilder, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::owners::ACTING_ACCOUNT;
 use crate::wire::{
   Comment, CommentQuery, Commit, CommitQuery, Definition, DefinitionQuery, Event, EventQuery, FileQuery,
   FileSource, Filing, Health, Match, MatchQuery, NewComment, NewFiling, NewReview, Page, Project,
@@ -37,12 +38,14 @@ pub enum ClientFailure {
 
 type Called<T> = Result<T, ClientFailure>;
 
-/// The client of one review service: its address and its bearer token.
+/// The client of one review service: its address, its bearer token, and the account its calls act for, where one
+/// is named.
 #[derive(Clone, Debug)]
 pub struct ReviewClient {
   base: Url,
   token: String,
   http: reqwest::Client,
+  acting_account: Option<i64>,
 }
 
 impl ReviewClient {
@@ -60,7 +63,16 @@ impl ReviewClient {
       base,
       token: token.to_owned(),
       http,
+      acting_account: None,
     })
+  }
+
+  /// A client whose calls name `account` as the account they act for, in the acting-account header, so the
+  /// service reads for that account's reach alone. A client naming none reads for everyone.
+  pub fn with_acting_account(mut self, account: i64) -> Self {
+    self.acting_account = Some(account);
+
+    self
   }
 
   // The address of a route's path, each segment given encoded as a path segment.
@@ -75,11 +87,17 @@ impl ReviewClient {
   }
 
   fn request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
-    self
+    let mut request = self
       .http
       .request(method, self.address(segments))
       .header(AUTHORIZATION, format!("Bearer {}", self.token))
-      .header(ACCEPT, "application/json")
+      .header(ACCEPT, "application/json");
+
+    if let Some(account) = self.acting_account {
+      request = request.header(ACTING_ACCOUNT, account.to_string());
+    }
+
+    request
   }
 
   // One call sent; its answer read as the route's shape.

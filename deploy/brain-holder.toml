@@ -5,5 +5,5 @@ held_by = "review"
 [[memory]]
 key = "review.when"
 type = "tip"
-recall_condition = "reviewing a commit's diff and its findings in the administrator's own turn"
-text = "Read a change with bmo/review_projects, bmo/review_commits and bmo/review_diff; check bmo/review_reviews for an open review of the revision, else open one with bmo/review_create; write each finding as a bmo/review_comment on its line and read the thread with bmo/review_review. These answer the administrator's own turn alone."
+recall_condition = "reviewing a commit's diff and its findings"
+text = "Read a change with bmo/review_projects, bmo/review_commits and bmo/review_diff; check bmo/review_reviews for an open review of the revision, else open one with bmo/review_create; write each finding as a bmo/review_comment on its line and read the thread with bmo/review_review. These answer within the reach the acting account's relations grant."
