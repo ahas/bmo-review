@@ -100,6 +100,7 @@
       "files_found": "{n} files",
       "files_loading": "Loading files…",
       "first_only": "Showing the first {n} only",
+      "git_failed": "Git could not be run in it.",
       "no_comments": "No comments",
       "no_commits": "No commits yet.",
       "no_files_found": "No files found",

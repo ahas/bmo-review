@@ -100,6 +100,7 @@
       "files_found": "{n} ファイル",
       "files_loading": "ファイル一覧を読み込み中…",
       "first_only": "最初の {n} 件のみ表示",
+      "git_failed": "git を実行できません。",
       "no_comments": "コメントなし",
       "no_commits": "まだコミットがありません。",
       "no_files_found": "該当するファイルなし",

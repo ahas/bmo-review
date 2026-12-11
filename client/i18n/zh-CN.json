@@ -100,6 +100,7 @@
       "files_found": "{n} 个文件",
       "files_loading": "正在加载文件列表…",
       "first_only": "仅显示前 {n} 项",
+      "git_failed": "无法运行 git。",
       "no_comments": "暂无评论",
       "no_commits": "还没有提交。",
       "no_files_found": "未找到文件",

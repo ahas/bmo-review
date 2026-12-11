@@ -37,6 +37,8 @@
   - `not-git`: it is not in a git repository. This service shows only versions fixed to commits, so a directory
     with no repository has nothing to show.
   - `no-commits`: a repository with no commits.
+  - `git-failed`: git could not be run in the checkout; the project carries the failure in `error`, and the other
+    projects are listed as they stand.
 - **Reading such a project** is refused with the state's reason, and no review can be opened on it.
 
 ## The revision read

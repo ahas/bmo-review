@@ -49,11 +49,11 @@ open and migrated.
 | `GET /projects/{projectName}/matches` | `q`, `revision`, `after`, `limit` | a page of matches |
 | `GET /projects/{projectName}/definitions` | `name`, `path`, `revision`, `after`, `limit` | a page of definitions |
 
-- **A project:** `name`, `checkout` (the absolute path the settings name), `state` (`ready`, `missing`, `not-git` or
-  `no-commits`), `head` (HEAD's full hash, null unless `ready`), `branch` (the branch HEAD names, null where it
-  names none or the project is not `ready`) and `uncommittedCount` (the tracked files' uncommitted changes). The
-  cursor is the last project's `name`. Every project the settings name that the caller sees stands, an unreadable
-  one with its state.
+- **A project:** `name`, `checkout` (the absolute path the settings name), `state` (`ready`, `missing`, `not-git`,
+  `no-commits` or `git-failed`), `head` (HEAD's full hash, null unless `ready`), `branch` (the branch HEAD names,
+  null where it names none or the project is not `ready`), `uncommittedCount` (the tracked files' uncommitted
+  changes) and `error` (why git could not be run in the checkout, null unless `git-failed`). The cursor is the last
+  project's `name`. Every project the settings name that the caller sees stands, an unreadable one with its state.
 - **A tree entry:** `path`, `kind` (`file`, `folder`, `link` or `submodule`), `byteCount` (a file's bytes, null
   otherwise) and `pinnedRevision` (a submodule's revision, null otherwise). The entries are every one under
   `path`, at any depth, in path order, the excluded ones left out; the cursor is the last entry's `path`, and

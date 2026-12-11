@@ -53,20 +53,19 @@ impl Route for Projects {
     let seen = call.seen().await?;
     let (checkouts, more) = projects::page(call.standing(), &seen, query.after.as_deref(), limit);
     let items = join_all(checkouts.into_iter().map(|checkout| async move {
-      let standing = checkout_state(&checkout.root).await?;
+      let standing = checkout_state(&checkout.root).await;
 
-      Ok(Project {
+      Project {
         name: checkout.name,
         checkout: checkout.root.display().to_string(),
         state: standing.state,
         head: standing.head,
         branch: standing.branch,
         uncommitted_count: standing.uncommitted,
-      })
+        error: standing.error,
+      }
     }))
-    .await
-    .into_iter()
-    .collect::<Result<Vec<Project>, Refused>>()?;
+    .await;
 
     Ok(answer(StatusCode::OK, &Page { items, more }))
   }

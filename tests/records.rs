@@ -18,19 +18,22 @@ const SERVICE: &str = "service-test-token";
 const CONSOLE: &str = "console-test-credential";
 const MEMBER: i64 = 7;
 
-/// A service over one checkout `project-a` under `folder`, the reader granted it, with `seed` run on the store
-/// before it serves: its address.
+/// A service over the checkouts `project-a` and `project-b` under `folder`, the reader granted both, with `seed`
+/// run on the store before it serves: its address.
 async fn serve(folder: &Path, seed: &[&str]) -> String {
   build(&folder.join("dist"), &installed_layer());
   checkout(&folder.join("project-a"));
+  checkout(&folder.join("project-b"));
 
-  let reaches = HashMap::from([(MEMBER, vec!["project-a".to_owned()])]);
+  let reaches = HashMap::from([(MEMBER, vec!["project-a".to_owned(), "project-b".to_owned()])]);
   let account = account_service(reaches).await;
   let settings = format!(
     "[server]\ntoken = '{SERVICE}'\n\n[account]\naddress = '{account}'\ntoken = '{ACCOUNT}'\n\n\
-     [console]\ntoken = '{CONSOLE}'\nfolder = '{dist}'\n\n[[projects]]\nname = 'project-a'\ncheckout = '{checkout}'\n",
+     [console]\ntoken = '{CONSOLE}'\nfolder = '{dist}'\n\n[[projects]]\nname = 'project-a'\ncheckout = '{checkout}'\n\n\
+     [[projects]]\nname = 'project-b'\ncheckout = '{other}'\n",
     dist = folder.join("dist").display(),
     checkout = folder.join("project-a").display(),
+    other = folder.join("project-b").display(),
   );
   let settings_folder = folder.join("service");
 
@@ -103,21 +106,33 @@ async fn an_event_whose_stored_data_is_no_json_is_refused_not_read_as_an_empty_o
 }
 
 #[tokio::test]
-async fn a_checkout_git_cannot_be_run_in_is_refused_naming_git_not_listed_as_no_repository() {
+async fn a_checkout_git_cannot_be_run_in_is_listed_with_its_own_error_and_the_others_stand() {
   let folder = scratch("records-git");
   let address = serve(&folder, &[]).await;
   let checkout = folder.join("project-a");
   let (status, listed) = read(&address, "/projects").await;
   assert_eq!(status, 200, "{listed}");
   assert_eq!(listed["items"][0]["state"], "ready");
+  assert!(listed["items"][0]["error"].is_null(), "{listed}");
 
   std::fs::set_permissions(&checkout, std::fs::Permissions::from_mode(0o000))
     .expect("the folder is locked");
-  let (status, refused) = read(&address, "/projects").await;
+  let (status, listed) = read(&address, "/projects").await;
+  let (opened, refused) = read(&address, "/projects/project-a/tree").await;
   std::fs::set_permissions(&checkout, std::fs::Permissions::from_mode(0o755))
     .expect("the folder is opened");
 
-  assert_eq!((status, refused["code"].as_str()), (500, Some("failed")), "{refused}");
-  let said = refused["error"].as_str().unwrap_or_default();
+  assert_eq!(status, 200, "{listed}");
+  assert_eq!(listed["items"][0]["name"], "project-a");
+  assert_eq!(listed["items"][0]["state"], "git-failed", "{listed}");
+  let said = listed["items"][0]["error"].as_str().unwrap_or_default();
   assert!(said.contains("git rev-parse could not be run"), "{said}");
+  assert_eq!(listed["items"][1]["name"], "project-b");
+  assert_eq!(listed["items"][1]["state"], "ready", "{listed}");
+  assert!(listed["items"][1]["error"].is_null(), "{listed}");
+  assert_eq!((opened, refused["code"].as_str()), (500, Some("failed")), "{refused}");
+  assert!(
+    refused["error"].as_str().unwrap_or_default().contains("git rev-parse could not be run"),
+    "{refused}"
+  );
 }

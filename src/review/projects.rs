@@ -65,6 +65,7 @@ pub fn unreadable(name: &str, state: ProjectState) -> Refused {
     ProjectState::Missing => "its directory does not exist",
     ProjectState::NotGit => "its directory is in no git repository",
     ProjectState::NoCommits => "its repository has no commits",
+    ProjectState::GitFailed => "git could not be run in it",
     ProjectState::Ready => "it cannot be read",
   };
 

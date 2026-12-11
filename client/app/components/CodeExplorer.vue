@@ -17,6 +17,7 @@
 
     <p v-if="current !== null && current.state !== 'ready'" class="px-3 text-sm text-muted" role="status">
       {{ current.name }} · {{ stateText(current.state) }}
+      <span v-if="current.error" class="break-words">{{ current.error }}</span>
     </p>
 
     <template v-else>
@@ -237,6 +238,8 @@ function stateText(state: ProjectState): string {
       return t("code.status.not_git");
     case "no-commits":
       return t("code.status.no_commits");
+    case "git-failed":
+      return t("code.status.git_failed");
     default:
       return "";
   }

@@ -157,6 +157,8 @@ pub struct Standing {
   pub head: Option<String>,
   pub branch: Option<String>,
   pub uncommitted: u64,
+  /// Why git could not be run in the checkout, where it could not.
+  pub error: Option<String>,
 }
 
 impl Standing {
@@ -166,6 +168,14 @@ impl Standing {
       head: None,
       branch: None,
       uncommitted: 0,
+      error: None,
+    }
+  }
+
+  fn git_failed(refused: Refused) -> Self {
+    Self {
+      error: Some(refused.error),
+      ..Self::unreadable(ProjectState::GitFailed)
     }
   }
 }
@@ -206,25 +216,28 @@ pub async fn head_of(root: &Path) -> Result<String, Headless> {
     .ok_or(Headless::State(ProjectState::NoCommits))
 }
 
-/// Whether a checkout has anything to show, and where it stands.
-pub async fn checkout_state(root: &Path) -> Result<Standing, Refused> {
+/// Whether a checkout has anything to show, and where it stands; a checkout git cannot be run in stands as
+/// `git-failed` with the failure, so it is listed with its own error and the others stay.
+pub async fn checkout_state(root: &Path) -> Standing {
   let head = match head_of(root).await {
     Ok(head) => head,
-    Err(Headless::State(state)) => return Ok(Standing::unreadable(state)),
-    Err(Headless::Git(refused)) => return Err(refused),
+    Err(Headless::State(state)) => return Standing::unreadable(state),
+    Err(Headless::Git(refused)) => return Standing::git_failed(refused),
   };
   let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], SMALL).await;
   let status = git(root, &["status", "--porcelain", "--untracked-files=no", "-z"], STATUS_CAP).await;
 
-  branch.ran("symbolic-ref")?;
-  status.ran("status")?;
+  if let Err(refused) = branch.ran("symbolic-ref").and_then(|()| status.ran("status")) {
+    return Standing::git_failed(refused);
+  }
 
-  Ok(Standing {
+  Standing {
     state: ProjectState::Ready,
     head: Some(head),
     branch: branch.ok().then(|| branch.text().trim().to_owned()),
     uncommitted: status.text().split('\0').filter(|entry| !entry.is_empty()).count() as u64,
-  })
+    error: None,
+  }
 }
 
 fn entry_kind(mode: &str, kind: &str) -> Option<EntryKind> {

@@ -87,6 +87,8 @@ pub enum ProjectState {
   NotGit,
   /// A repository with no commits.
   NoCommits,
+  /// Git could not be run in the checkout, so what it holds is unknown.
+  GitFailed,
 }
 
 /// One project: a checkout the settings name, and where it stands.
@@ -104,6 +106,8 @@ pub struct Project {
   pub branch: Option<String>,
   /// The tracked files' uncommitted changes.
   pub uncommitted_count: u64,
+  /// Why git could not be run in the checkout; null unless the project's state is `git-failed`.
+  pub error: Option<String>,
 }
 
 /// A page of a revision's tree.

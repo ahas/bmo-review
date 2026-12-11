@@ -316,9 +316,11 @@ export interface components {
              * @description The tracked files' uncommitted changes.
              */
             uncommittedCount: number;
+            /** @description Why git could not be run in the checkout; null unless the project's state is `git-failed`. */
+            error?: string | null;
         };
         /** @description Whether a project's checkout has anything to show. */
-        ProjectState: "ready" | "missing" | "not-git" | "no-commits";
+        ProjectState: "ready" | "missing" | "not-git" | "no-commits" | "git-failed";
         /** @description One page of a list: its items, and whether anything stands past the last of them. */
         CommitPage: {
             items: components["schemas"]["Commit"][];

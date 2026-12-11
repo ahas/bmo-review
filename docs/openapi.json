@@ -1366,6 +1366,13 @@
             "format": "uint64",
             "minimum": 0,
             "description": "The tracked files' uncommitted changes."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why git could not be run in the checkout; null unless the project's state is `git-failed`."
           }
         },
         "required": [
@@ -1397,6 +1404,11 @@
             "type": "string",
             "const": "no-commits",
             "description": "A repository with no commits."
+          },
+          {
+            "type": "string",
+            "const": "git-failed",
+            "description": "Git could not be run in the checkout, so what it holds is unknown."
           }
         ],
         "description": "Whether a project's checkout has anything to show."
