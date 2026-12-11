@@ -271,6 +271,12 @@ impl Call {
     owners::reader_of_call(self.request.headers())
   }
 
+  /// Whether the call came through the console's prefix, so that its reader is the account the console's owner key
+  /// names, and not one a route's own path names by the acting-account header.
+  pub fn through_console(&self) -> bool {
+    self.request.extensions().get::<Reader>().is_some()
+  }
+
   /// Whether the call is the console's own read, naming no account: it stands under the console's prefix, outside
   /// the screen's guard, on the console credential alone (`Route::READ_BY_CONSOLE_ITSELF`).
   pub fn console_itself(&self) -> bool {
@@ -407,9 +413,10 @@ struct ConsoleItself {
   opens: BTreeSet<(Method, &'static str)>,
 }
 
-/// A call under the console's prefix to a route the console reads itself (`Route::READ_BY_CONSOLE_ITSELF`), naming
-/// no account with an owner key, is answered by the route alone, marked, outside the screen's guard of role and
-/// owner key; any other call goes on to that guard.
+/// A call under the console's prefix to a route the console reads itself (`Route::READ_BY_CONSOLE_ITSELF`) is
+/// answered by the route alone, outside the screen's guard of role and owner key: marked as the console's own read
+/// where it names no account, and as the reader the console's mark names where it does, so the route judges it by
+/// that account's relations and never by a role; any other call goes on to that guard.
 async fn read_by_console_itself(
   State(own): State<Arc<ConsoleItself>>,
   mut request: Request,
@@ -420,11 +427,13 @@ async fn read_by_console_itself(
     .iter()
     .any(|(method, path)| method == request.method() && *path == request.uri().path());
 
-  if !routed || owners::names_account(request.headers()) {
+  if !routed {
     return next.run(request).await;
   }
 
-  request.extensions_mut().insert(owners::ConsoleItself);
+  if !owners::names_account(request.headers()) {
+    request.extensions_mut().insert(owners::ConsoleItself);
+  }
 
   match own.routes.clone().oneshot(request).await {
     Ok(response) => response,

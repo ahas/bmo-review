@@ -67,6 +67,11 @@ impl Seen {
     self.0.contains(name)
   }
 
+  /// Whether the reader sees no project.
+  pub fn is_empty(&self) -> bool {
+    self.0.is_empty()
+  }
+
   /// The names a store's query narrows to, as a JSON array.
   pub fn names_json(&self) -> String {
     serde_json::Value::from_iter(self.0.iter().cloned()).to_string()

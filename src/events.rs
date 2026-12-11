@@ -247,17 +247,25 @@ impl Events {
   }
 }
 
-/// The projects whose events the call hears: those its reader sees, or none to narrow to where it is the console's
-/// own read, which hears every event once the account service says the platform's own subject views the stream
-/// (`docs/api.md`, 「Events」) and is refused 403 `forbidden` where it does not.
+/// The projects whose events the call hears: those its reader sees, refused 403 `forbidden` where it came through the console and sees none, or
+/// none to narrow to where it is the console's own read, which hears every event once the account service says the
+/// platform's own subject views the stream and is refused the same where it does not (`docs/api.md`, 「Events」).
+/// No header role is read.
 fn hearing(call: &Call) -> impl Future<Output = Result<Option<Seen>, Refused>> + Send + 'static {
   let console_itself = call.console_itself();
+  let through_console = call.through_console();
   let owners = call.standing().owners.clone();
   let seen = call.seen();
 
   async move {
     if !console_itself {
-      return Ok(Some(seen.await?));
+      let seen = seen.await?;
+
+      return if through_console && seen.is_empty() {
+        Err(Refused::forbidden("the reader holds no relation that lets them read the stream"))
+      } else {
+        Ok(Some(seen))
+      };
     }
 
     if owners.console_views_stream().await {

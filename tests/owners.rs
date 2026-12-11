@@ -29,6 +29,8 @@ pub(crate) const ACCOUNT: &str = "account-test-token";
 const MEMBER: i64 = 7;
 /// The account the reviews are opened for at the service's own path, granted every project.
 const OPENER: i64 = 8;
+/// An account the account service grants no project.
+const OUTSIDER: i64 = 9;
 
 /// A checkout of one commit at `folder`, its HEAD's hash. Each git run ends before the next starts.
 pub(crate) fn checkout(folder: &Path) -> String {
@@ -438,6 +440,40 @@ async fn the_console_hears_every_event_where_the_platform_subject_views_the_stre
     heard.push_str(&String::from_utf8_lossy(&chunk));
   }
   assert!(heard.contains("project-a") && heard.contains("project-b"), "{heard}");
+}
+
+#[tokio::test]
+async fn a_keyed_read_of_the_stream_needs_a_relation_of_the_key_and_no_role() {
+  let folder = scratch("owners-stream-keyed");
+  let heads = stand_projects(&folder);
+  let mut reaches = HashMap::new();
+  reaches.insert(MEMBER, vec!["project-a".to_owned()]);
+  reaches.insert(OPENER, vec!["project-a".to_owned(), "project-b".to_owned()]);
+  let address = serve(&folder, "service", &account_service(reaches).await).await;
+  open_review(&address, "project-a", &heads["project-a"]).await;
+  open_review(&address, "project-b", &heads["project-b"]).await;
+
+  // The key's own relation opens the stream, narrowed to the projects it holds, whatever role the call names.
+  for role in ["member", "administrator", "guest"] {
+    let (status, events) = read(&address, "/events", role, MEMBER).await;
+    assert_eq!(status, 200, "{role}: {events}");
+    assert_eq!(projects_heard(&events), ["project-a"], "{role}");
+  }
+
+  // A key holding no relation is refused, whatever role the call names, on a page and on the stream.
+  for role in ["member", "administrator"] {
+    let (status, refused) = read(&address, "/events", role, OUTSIDER).await;
+    assert_eq!((status, refused["code"].as_str()), (403, Some("forbidden")), "{role}");
+  }
+  let live = reqwest::Client::new()
+    .get(format!("{address}/screen/events"))
+    .bearer_auth(CONSOLE)
+    .header("Owner-Role", "administrator")
+    .header("Owner-Key", OUTSIDER.to_string())
+    .send()
+    .await
+    .expect("the service answers");
+  assert_eq!(live.status().as_u16(), 403);
 }
 
 #[tokio::test]
