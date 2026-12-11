@@ -234,6 +234,7 @@ impl Owners {
               subject: format!("user:{account}"),
               relation: READER_RELATION.to_owned(),
               object,
+              expires_at: None,
             },
           )
         })
@@ -248,6 +249,7 @@ fn stream_relation(relation: &str) -> Relation {
     subject: STREAM_SUBJECT.to_owned(),
     relation: relation.to_owned(),
     object: STREAM_OBJECT.to_owned(),
+    expires_at: None,
   }
 }
 
