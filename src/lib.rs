@@ -32,6 +32,9 @@ pub const VERSION: &str = match option_env!("BMO_VERSION") {
   None => env!("CARGO_PKG_VERSION"),
 };
 
+/// How long the account service is left before the event stream's owner is written to it again.
+const STREAM_OWNER_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Opens the store, then answers the routes on the settings' address until the process is told to stop. A stop
 /// ends the event streams and waits for the requests in hand to finish.
 pub async fn serve(settings: Settings) -> Result<(), String> {
@@ -39,10 +42,13 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
   let listen = settings.server.listen;
   let standing = Standing::new(settings, store)?;
   let events = standing.events.clone();
+  let owners = standing.owners.clone();
   let router = http::router(standing).map_err(|faults| faults.join("; "))?;
   let listener = TcpListener::bind(listen)
     .await
     .map_err(|why| format!("{listen} could not be listened on: {why}"))?;
+
+  tokio::spawn(async move { owners.own_stream(STREAM_OWNER_RETRY).await });
 
   // Both roads answer this router: the address configured, and the machine's socket beside its port.
   bmo_app_transport::serving(listener, router)

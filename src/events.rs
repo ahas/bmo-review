@@ -3,6 +3,7 @@
 //! order the numbers run, each reader hearing the events of the projects they see.
 
 use std::convert::Infallible;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -134,16 +135,17 @@ impl Row {
   }
 }
 
-/// What a reader narrowed the stream to, and the projects they see as it is read.
+/// What a reader narrowed the stream to, and the projects they see as it is read; none where the console reads
+/// the stream itself and every event is heard.
 #[derive(Clone, Debug)]
 struct Narrowing {
   kinds: Vec<String>,
   review_id: Option<i64>,
-  seen: Seen,
+  seen: Option<Seen>,
 }
 
 impl Narrowing {
-  fn of(query: &EventQuery, seen: Seen) -> Self {
+  fn of(query: &EventQuery, seen: Option<Seen>) -> Self {
     let kinds = query
       .kinds
       .iter()
@@ -229,19 +231,42 @@ impl Events {
       "SELECT id, kind, at, data FROM events WHERE id > ?1 \
        AND (?2 IS NULL OR review_id = ?2) \
        AND (?3 IS NULL OR kind IN (SELECT value FROM json_each(?3))) \
-       AND review_id IN (SELECT id FROM reviews WHERE project_name IN (SELECT value FROM json_each(?5))) \
+       AND (?5 IS NULL OR review_id IN (SELECT id FROM reviews WHERE project_name IN (SELECT value FROM json_each(?5)))) \
        ORDER BY id LIMIT ?4",
     )
     .bind(after)
     .bind(narrowing.review_id)
     .bind(narrowing.kinds_json())
     .bind(limit.map_or(-1, |limit| i64::try_from(limit + 1).unwrap_or(i64::MAX)))
-    .bind(narrowing.seen.names_json())
+    .bind(narrowing.seen.as_ref().map(Seen::names_json))
     .fetch_all(self.store.pool())
     .await
     .map_err(Refused::failed)?;
 
     Ok(rows.into_iter().map(Row::event).collect())
+  }
+}
+
+/// The projects whose events the call hears: those its reader sees, or none to narrow to where it is the console's
+/// own read, which hears every event once the account service says the platform's own subject views the stream
+/// (`docs/api.md`, 「Events」) and is refused 403 `forbidden` where it does not.
+fn hearing(call: &Call) -> impl Future<Output = Result<Option<Seen>, Refused>> + Send + 'static {
+  let console_itself = call.console_itself();
+  let owners = call.standing().owners.clone();
+  let seen = call.seen();
+
+  async move {
+    if !console_itself {
+      return Ok(Some(seen.await?));
+    }
+
+    if owners.console_views_stream().await {
+      return Ok(None);
+    }
+
+    Err(Refused::forbidden(
+      "the console's own read of the stream is not granted by the account service",
+    ))
   }
 }
 
@@ -251,12 +276,13 @@ pub struct EventStream;
 impl Route for EventStream {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/events";
+  const READ_BY_CONSOLE_ITSELF: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let query: EventQuery = call.query()?;
     let resumed = call.header("last-event-id").and_then(|id| id.trim().parse::<i64>().ok());
     let after = query.after.or(resumed).unwrap_or(0);
-    let narrowing = Narrowing::of(&query, call.seen().await?);
+    let narrowing = Narrowing::of(&query, hearing(&call).await?);
     let events = &call.standing().events;
 
     if call.accepts_json() {
@@ -276,6 +302,7 @@ impl Route for EventStream {
     let replayed = kept.last().map_or(after, |event| event.id);
     let owners = call.standing().owners.clone();
     let reader = call.reader();
+    let hears_every = narrowing.seen.is_none();
     let live = live
       // A reader too slow for the channel is let go; it resumes from the window with the last number it read.
       .take_while(|heard| std::future::ready(heard.is_ok()))
@@ -288,6 +315,11 @@ impl Route for EventStream {
         // read, the event is not sent.
         async move {
           let heard = wanted?;
+
+          if hears_every {
+            return Some(heard.event);
+          }
+
           let seen = owners.seen(&reader).await.ok()?;
 
           seen.holds(&heard.project_name).then_some(heard.event)

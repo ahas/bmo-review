@@ -39,7 +39,7 @@ const CODES: &[(&str, u16, &str)] = &[
     "forbidden",
     403,
     "under /screen, or for the console bundle's module and stylesheet, the console's call names no role that \
-     opens the screen",
+     opens the screen, or the console's own read of the events is not granted by the account service",
   ),
   ("no-route", 404, "no route answers the method and path"),
   (

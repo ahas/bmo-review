@@ -17,6 +17,7 @@ use bmo_job_client::JobClient;
 use schemars::generate::SchemaGenerator;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tower::ServiceExt;
 
 use crate::console;
 use crate::events::Events;
@@ -33,6 +34,10 @@ pub trait Route: Send + Sync + 'static {
   const METHOD: Method;
   /// The path, in the router's own syntax: `/reviews/{reviewId}`.
   const PATH: &'static str;
+  /// Whether the console reads the route itself, naming no account, on its credential alone: such a call under the
+  /// console's prefix stands outside the screen's guard of role and owner key and reaches the route marked
+  /// (`Call::console_itself`), which judges it. A path of such a route names no parameter.
+  const READ_BY_CONSOLE_ITSELF: bool = false;
 
   fn answer(&self, call: Call) -> impl Future<Output = Result<Response, Refused>> + Send;
 
@@ -46,6 +51,7 @@ type Answering<'a> = Pin<Box<dyn Future<Output = Result<Response, Refused>> + Se
 pub trait Answers: Send + Sync {
   fn method(&self) -> Method;
   fn path(&self) -> &'static str;
+  fn read_by_console_itself(&self) -> bool;
   fn answer(&self, call: Call) -> Answering<'_>;
   fn stated(&self, generator: &mut SchemaGenerator) -> Stated;
 }
@@ -57,6 +63,10 @@ impl<R: Route> Answers for R {
 
   fn path(&self) -> &'static str {
     R::PATH
+  }
+
+  fn read_by_console_itself(&self) -> bool {
+    R::READ_BY_CONSOLE_ITSELF
   }
 
   fn answer(&self, call: Call) -> Answering<'_> {
@@ -92,15 +102,28 @@ pub fn route_name(method: &Method, path: &str) -> String {
 }
 
 /// What is wrong with the routes linked in: two answers for one method and path would leave which one
-/// answers to the order they were linked, so the service refuses to stand on any.
+/// answers to the order they were linked, so the service refuses to stand on any; and a route the console reads
+/// itself is matched by its path as written, so its path names no parameter.
 pub fn route_faults() -> Vec<String> {
   let mut seen = BTreeSet::new();
-
-  routes()
+  let mut faults: Vec<String> = routes()
     .map(|route| route_name(&route.method(), route.path()))
     .filter(|name| !seen.insert(name.clone()))
     .map(|name| format!("{name}: registered twice"))
-    .collect()
+    .collect();
+
+  faults.extend(
+    routes()
+      .filter(|route| route.read_by_console_itself() && route.path().contains('{'))
+      .map(|route| {
+        format!(
+          "{}: read by the console itself, its path names a parameter",
+          route_name(&route.method(), route.path())
+        )
+      }),
+  );
+
+  faults
 }
 
 /// A failure: a status, and a body of two keys, a kebab-case `code` a caller matches on and an English sentence
@@ -146,6 +169,11 @@ impl Refused {
   /// 502 `upstream-failed`: a service this one called failed.
   pub fn upstream(error: impl Into<String>) -> Self {
     Self::new(StatusCode::BAD_GATEWAY, "upstream-failed", error)
+  }
+
+  /// 403 `forbidden`: the caller is let in and not granted this.
+  pub fn forbidden(error: impl Into<String>) -> Self {
+    Self::new(StatusCode::FORBIDDEN, "forbidden", error)
   }
 
   /// 500 `failed`: a failure the route did not expect, with the failure's own words.
@@ -241,6 +269,12 @@ impl Call {
     }
 
     owners::reader_of_call(self.request.headers())
+  }
+
+  /// Whether the call is the console's own read, naming no account: it stands under the console's prefix, outside
+  /// the screen's guard, on the console credential alone (`Route::READ_BY_CONSOLE_ITSELF`).
+  pub fn console_itself(&self) -> bool {
+    self.request.extensions().get::<owners::ConsoleItself>().is_some()
   }
 
   /// The projects the call's reader sees (`docs/api.md`, 「The console face」). What it waits on holds nothing of
@@ -367,6 +401,37 @@ async fn bearer_is(expected: &str, request: Request, next: Next) -> Response {
   }
 }
 
+/// The routes the console reads itself, and the method and path of each.
+struct ConsoleItself {
+  routes: Router,
+  opens: BTreeSet<(Method, &'static str)>,
+}
+
+/// A call under the console's prefix to a route the console reads itself (`Route::READ_BY_CONSOLE_ITSELF`), naming
+/// no account with an owner key, is answered by the route alone, marked, outside the screen's guard of role and
+/// owner key; any other call goes on to that guard.
+async fn read_by_console_itself(
+  State(own): State<Arc<ConsoleItself>>,
+  mut request: Request,
+  next: Next,
+) -> Response {
+  let routed = own
+    .opens
+    .iter()
+    .any(|(method, path)| method == request.method() && *path == request.uri().path());
+
+  if !routed || owners::names_account(request.headers()) {
+    return next.run(request).await;
+  }
+
+  request.extensions_mut().insert(owners::ConsoleItself);
+
+  match own.routes.clone().oneshot(request).await {
+    Ok(response) => response,
+    Err(never) => match never {},
+  }
+}
+
 async fn no_route(request: Request) -> Response {
   Refused::new(
     StatusCode::NOT_FOUND,
@@ -388,6 +453,8 @@ pub fn router(standing: Standing) -> Result<Router, Vec<String>> {
   }
 
   let mut by_path: BTreeMap<&'static str, MethodRouter<Arc<Standing>>> = BTreeMap::new();
+  let mut console_itself: BTreeMap<&'static str, MethodRouter<Arc<Standing>>> = BTreeMap::new();
+  let mut opens = BTreeSet::new();
   let mut faults = Vec::new();
 
   for route in routes() {
@@ -404,6 +471,13 @@ pub fn router(standing: Standing) -> Result<Router, Vec<String>> {
     let methods = by_path.remove(route.path()).unwrap_or_default();
 
     by_path.insert(route.path(), methods.on(filter, handler));
+
+    if route.read_by_console_itself() {
+      let methods = console_itself.remove(route.path()).unwrap_or_default();
+
+      console_itself.insert(route.path(), methods.on(filter, handler));
+      opens.insert((route.method(), route.path()));
+    }
   }
 
   if !faults.is_empty() {
@@ -411,9 +485,16 @@ pub fn router(standing: Standing) -> Result<Router, Vec<String>> {
   }
 
   let standing = Arc::new(standing);
-  let routes = by_path
-    .into_iter()
-    .fold(Router::new(), |router, (path, methods)| router.route(path, methods.fallback(no_route)));
+  let fold = |by_path: BTreeMap<&'static str, MethodRouter<Arc<Standing>>>| {
+    by_path
+      .into_iter()
+      .fold(Router::new(), |router, (path, methods)| router.route(path, methods.fallback(no_route)))
+  };
+  let own = Arc::new(ConsoleItself {
+    routes: fold(console_itself).with_state(standing.clone()),
+    opens,
+  });
+  let routes = fold(by_path);
   let mut router = routes
     .clone()
     .layer(middleware::from_fn_with_state(standing.clone(), require_service_token));
@@ -423,6 +504,7 @@ pub fn router(standing: Standing) -> Result<Router, Vec<String>> {
     let screens = face
       .guard_screens(routes)
       .fallback(no_route)
+      .layer(middleware::from_fn_with_state(own, read_by_console_itself))
       .layer(middleware::from_fn(owners::mark_reader))
       .layer(middleware::from_fn_with_state(standing.clone(), require_console_credential));
 

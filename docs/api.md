@@ -17,8 +17,8 @@ The common wire format and the API design rules are bmo-chat's `docs/conventions
   (「Whose projects a reader sees」).
 - **Every route is answered again under `/screen`,** the console's prefix (「The console face」), to the console
   credential (`[console] token`) alone and held there to the screen's role and owner key, as the console face
-  guards it. A route answers under the prefix as it answers at its own path, but that a reader reads only the
-  projects the account service's relation checks grant their account (「The console face」, 「Whose projects a
+  guards it, except the console's own read of the events (「Events」). A route answers under the prefix as it
+  answers at its own path, but that a reader reads only the projects the account service's relation checks grant their account (「The console face」, 「Whose projects a
   reader sees」). Where no console face stands, nothing is answered under the prefix.
 - **Bodies are JSON, both ways, with field names in camelCase.**
 - **Times are integers of epoch milliseconds,** each field ending in `At`, and a commit's time is `at`.
@@ -135,6 +135,12 @@ open and migrated.
 - **What a reader hears** is the events of the reviews of the projects they see: a page, and the part of a stream
   read from the store, by the projects they see as it is read; each event a stream hears live, by the projects
   they see as it is heard.
+- **The console's own read** is `/screen/events` with the console credential alone and no owner key, as the
+  console follows the stream for notices and counts; it stands outside the screen's guard of role and owner key,
+  and an `Owner-Role` it names is ignored. It hears every event where the account service answers that
+  `system:root` holds `viewer` on `review/stream:events`, and is answered 403 `forbidden` where it answers no, or
+  does not answer, or no account service is named. The service writes `system:root` as `owner` of
+  `review/stream:events` to the account service as it starts, asking again until the account service takes it.
 - **A stream ends when the service is told to stop,** so a stop waits on no reader; the reader resumes with the
   number of the last event it read.
 
@@ -151,7 +157,7 @@ open and migrated.
 |---|---|---|
 | 400 | `bad-request` | the body, the query or the path is not the shape the route takes; the sentence names what is wrong |
 | 401 | `unauthorized` | no token, or not the one the settings name for the route |
-| 403 | `forbidden` | under `/screen`, the console's call names no role that opens the screen |
+| 403 | `forbidden` | under `/screen`, the console's call names no role that opens the screen, or the console's own read of the events is not granted by the account service |
 | 404 | `no-route` | no route answers the method and path |
 | 404 | `not-found` | nothing stands at the project, the revision, the path or the review the request names, or the caller does not see its project |
 | 409 | `conflict` | the review's states do not allow the change |
@@ -177,7 +183,8 @@ name, and its contract is that unit's own document.
   as the deployment's own caller, for a call naming an account; this service asks `viewer` on
   `agency/repository:<name>` for each project the settings name and reads which of them the store grants the account
   (「Whose projects a reader sees」). What it answered is kept two seconds at most per account, and a call it has
-  not answered in five seconds counts as not answered.
+  not answered in five seconds counts as not answered. It also asks `POST /relations/check` for the console's own
+  read of the events, and writes `PUT /relations` once as it starts (「Events」).
 - **The receiver,** through `receiver-client`, taken from its checkout beside this one: `GET /acting-account`
   with the session's holder as `supervisor`, from the hosted tool alone, before each call (「The hosted tool」);
   the tool reads the `account` the holder acts as.

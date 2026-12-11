@@ -6,13 +6,16 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
-use axum::routing::post;
+use axum::routing::{post, put};
 use bmo_review::http::{Standing, router};
-use bmo_review::settings::Settings;
+use bmo_review::owners::Owners;
+use bmo_review::settings::{Peer, Settings};
 use bmo_review::store::Store;
 use serde_json::{Value, json};
 
@@ -52,9 +55,57 @@ pub(crate) fn checkout(folder: &Path) -> String {
   git(&["rev-parse", "HEAD"])
 }
 
+/// What the stand-in account service holds of the event stream's relations: whether the platform's own subject
+/// views it, how many writes of its owner are still to be refused, and the writes it took.
+#[derive(Clone, Default)]
+struct Stream {
+  views: bool,
+  refusals: Arc<Mutex<usize>>,
+  written: Arc<Mutex<Vec<Value>>>,
+}
+
 /// A stand-in account service answering `POST /relations/checks` to its token: each check allowed where `reaches`
 /// names the subject's account reaching the object's project. Its address.
 pub(crate) async fn account_service(reaches: HashMap<i64, Vec<String>>) -> String {
+  account_service_of(reaches, Stream::default()).await
+}
+
+/// The stand-in account service that also answers `POST /relations/check` for the event stream's `viewer` as
+/// `stream` holds it, and `PUT /relations` for its `owner`.
+async fn account_service_of(reaches: HashMap<i64, Vec<String>>, stream: Stream) -> String {
+  let viewing = stream.clone();
+  let writing = stream;
+  let check_one = move |headers: HeaderMap, body: String| async move {
+    let bearer = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+
+    if bearer != Some(&format!("Bearer {ACCOUNT}")) {
+      return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let asked: Value = serde_json::from_str(&body).unwrap_or_default();
+    let stream_viewer = asked["subject"] == "system:root"
+      && asked["relation"] == "viewer"
+      && asked["object"] == "review/stream:events";
+
+    Json(json!({ "allowed": stream_viewer && viewing.views })).into_response()
+  };
+  let write_one = move |body: String| async move {
+    let mut refusals = writing.refusals.lock().expect("the count is held");
+
+    writing
+      .written
+      .lock()
+      .expect("the writes are held")
+      .push(serde_json::from_str(&body).unwrap_or_default());
+
+    if *refusals > 0 {
+      *refusals -= 1;
+
+      return StatusCode::INTERNAL_SERVER_ERROR;
+    }
+
+    StatusCode::NO_CONTENT
+  };
   let answer = move |headers: HeaderMap, body: String| async move {
     let bearer = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
 
@@ -91,7 +142,10 @@ pub(crate) async fn account_service(reaches: HashMap<i64, Vec<String>>) -> Strin
   };
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
   let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-  let routes: Router = Router::new().route("/relations/checks", post(answer));
+  let routes: Router = Router::new()
+    .route("/relations/checks", post(answer))
+    .route("/relations/check", post(check_one))
+    .route("/relations", put(write_one));
 
   tokio::spawn(async move { axum::serve(listener, routes).await });
 
@@ -315,4 +369,139 @@ async fn the_service_token_reaches_nothing_by_itself() {
   assert_eq!(names(&projects, "name"), ["project-a"]);
   assert_eq!(read_own(&address, &format!("/reviews/{review}"), Some(MEMBER)).await.0, 404);
   assert_eq!(read_own(&address, &format!("/reviews/{review}"), Some(OPENER)).await.0, 200);
+}
+
+/// A GET of `/screen/events` as the console itself reads it: the console credential alone, naming no account, with
+/// `role` as the owner role where one is given.
+async fn read_events_itself(address: &str, role: Option<&str>) -> (u16, Value) {
+  let mut request = reqwest::Client::new()
+    .get(format!("{address}/screen/events"))
+    .bearer_auth(CONSOLE)
+    .header(header::ACCEPT, "application/json");
+  if let Some(role) = role {
+    request = request.header("Owner-Role", role);
+  }
+  let answered = request.send().await.expect("the service answers");
+  let status = answered.status().as_u16();
+
+  (status, answered.json().await.unwrap_or(Value::Null))
+}
+
+/// The project each event of a page is of.
+fn projects_heard(events: &Value) -> Vec<&str> {
+  events["items"]
+    .as_array()
+    .expect("a page")
+    .iter()
+    .filter_map(|event| event["data"]["projectName"].as_str())
+    .collect()
+}
+
+#[tokio::test]
+async fn the_console_hears_every_event_where_the_platform_subject_views_the_stream() {
+  let folder = scratch("owners-stream-granted");
+  let heads = stand_projects(&folder);
+  let mut reaches = HashMap::new();
+  reaches.insert(MEMBER, vec!["project-a".to_owned()]);
+  reaches.insert(OPENER, vec!["project-a".to_owned(), "project-b".to_owned()]);
+  let stream = Stream {
+    views: true,
+    ..Stream::default()
+  };
+  let address = serve(&folder, "service", &account_service_of(reaches, stream).await).await;
+  open_review(&address, "project-a", &heads["project-a"]).await;
+  open_review(&address, "project-b", &heads["project-b"]).await;
+
+  // A role the call names is no part of it: the same answer with and without one.
+  for role in [None, Some("administrator"), Some("guest")] {
+    let (status, events) = read_events_itself(&address, role).await;
+    assert_eq!(status, 200, "{role:?}: {events}");
+    assert_eq!(projects_heard(&events), ["project-a", "project-b"], "{role:?}");
+  }
+
+  // A reader the console names by an owner key still hears only the projects their account is granted.
+  let (_, events) = read(&address, "/events", "member", MEMBER).await;
+  assert_eq!(projects_heard(&events), ["project-a"]);
+
+  // The stream itself is heard whole, the kept events first.
+  let mut live = reqwest::Client::new()
+    .get(format!("{address}/screen/events"))
+    .bearer_auth(CONSOLE)
+    .send()
+    .await
+    .expect("the service answers");
+  assert_eq!(live.status().as_u16(), 200);
+
+  let mut heard = String::new();
+  while heard.matches("event: review.created").count() < 2 {
+    let chunk = live.chunk().await.expect("the stream reads").expect("the stream goes on");
+    heard.push_str(&String::from_utf8_lossy(&chunk));
+  }
+  assert!(heard.contains("project-a") && heard.contains("project-b"), "{heard}");
+}
+
+#[tokio::test]
+async fn the_console_hears_nothing_where_the_account_service_does_not_grant_the_stream() {
+  let folder = scratch("owners-stream-refused");
+  let heads = stand_projects(&folder);
+  let mut reaches = HashMap::new();
+  reaches.insert(OPENER, vec!["project-a".to_owned()]);
+  let granted = Stream::default();
+  let ungranted = serve(&folder, "ungranted", &account_service_of(reaches.clone(), granted).await).await;
+  let unanswered = serve(&folder, "unanswered", &silent().await).await;
+  let unnamed = serve(&folder, "unnamed", "").await;
+
+  open_review(&ungranted, "project-a", &heads["project-a"]).await;
+
+  // The administrator role grants nothing: only the relation does.
+  for (address, role) in [
+    (&ungranted, None),
+    (&ungranted, Some("administrator")),
+    (&unanswered, Some("administrator")),
+    (&unnamed, None),
+  ] {
+    let (status, refused) = read_events_itself(address, role).await;
+    assert_eq!((status, refused["code"].as_str()), (403, Some("forbidden")), "{role:?}");
+  }
+
+  // Any other route under the prefix is still held to the screen's role and owner key.
+  let answered = reqwest::Client::new()
+    .get(format!("{ungranted}/screen/projects"))
+    .bearer_auth(CONSOLE)
+    .header("Owner-Role", "administrator")
+    .send()
+    .await
+    .expect("the service answers");
+  assert_eq!(answered.status().as_u16(), 403);
+
+  // A call without the console credential is refused as ever.
+  let answered = reqwest::Client::new()
+    .get(format!("{ungranted}/screen/events"))
+    .send()
+    .await
+    .expect("the service answers");
+  assert_eq!(answered.status().as_u16(), 401);
+}
+
+#[tokio::test]
+async fn the_service_writes_the_platform_subject_as_owner_of_its_stream_until_it_is_taken() {
+  let stream = Stream {
+    refusals: Arc::new(Mutex::new(1)),
+    ..Stream::default()
+  };
+  let address = account_service_of(HashMap::new(), stream.clone()).await;
+  let owners = Owners::new(
+    &Peer {
+      address,
+      token: ACCOUNT.to_owned(),
+    },
+    &[],
+  )
+  .expect("the owners stand");
+
+  owners.own_stream(Duration::ZERO).await;
+
+  let written = stream.written.lock().expect("the writes are held").clone();
+  let owned = json!({ "subject": "system:root", "relation": "owner", "object": "review/stream:events" });
+  assert_eq!(written, [owned.clone(), owned]);
 }

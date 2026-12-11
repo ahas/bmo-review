@@ -35,6 +35,22 @@ pub const ACTING_ACCOUNT: &str = "acting-account";
 const OBJECT: &str = "agency/repository";
 /// The most bytes the store's object grammar takes.
 const OBJECT_LONGEST: usize = 512;
+/// The platform's own subject, which the console's read of the stream stands for where it names no account.
+const STREAM_SUBJECT: &str = "system:root";
+/// The object the event stream's relations are asked and written on (`docs/api.md`, 「Events」).
+const STREAM_OBJECT: &str = "review/stream:events";
+
+/// Marks a call that is the console's own read of a route (`Route::READ_BY_CONSOLE_ITSELF`): it names no account.
+#[derive(Clone, Copy, Debug)]
+pub struct ConsoleItself;
+
+/// Whether a call names an account with an owner key, the console's mark of a signed-in reader.
+pub fn names_account(headers: &HeaderMap) -> bool {
+  headers
+    .get(OWNER_KEY_HEADER)
+    .and_then(|value| value.to_str().ok())
+    .is_some_and(|key| !key.is_empty())
+}
 
 /// Who a call reads for: the account it acts for, named by the console's owner key or the acting-account header;
 /// `None` where it names none or one that is no account's id, which sees no project.
@@ -130,6 +146,33 @@ impl Owners {
     Ok(Seen(self.seen_of(client, *account).await?))
   }
 
+  /// Whether the account service says the platform's own subject views the event stream, which lets the console's
+  /// own read hear every event. Where no account service is named, or it refuses or does not answer, it does not.
+  pub async fn console_views_stream(&self) -> bool {
+    let Some(client) = &self.account else {
+      return false;
+    };
+
+    client
+      .check_relation(&stream_relation("viewer"))
+      .await
+      .is_ok_and(|answer| answer.allowed)
+  }
+
+  /// Writes the platform's own subject as owner of the event stream to the account service, asking again after
+  /// `retry` until it is written; returns at once where no account service is named. A relation already written
+  /// changes nothing.
+  pub async fn own_stream(&self, retry: Duration) {
+    let Some(client) = &self.account else {
+      return;
+    };
+
+    while let Err(why) = client.write_relation(&stream_relation("owner")).await {
+      eprintln!("bmo-review: the event stream's owner could not be written to the account service: {why}");
+      tokio::time::sleep(retry).await;
+    }
+  }
+
   // The projects the reader's account reaches, as the store answered them at most `KEPT_FOR` ago. The cache is
   // held only to read and fill it, so calls for one account arriving together do not block calls for another.
   async fn seen_of(&self, client: &AccountClient, account: i64) -> Result<BTreeSet<String>, Refused> {
@@ -191,6 +234,15 @@ impl Owners {
         })
       })
       .collect()
+  }
+}
+
+// The relation the platform's own subject holds on the event stream.
+fn stream_relation(relation: &str) -> Relation {
+  Relation {
+    subject: STREAM_SUBJECT.to_owned(),
+    relation: relation.to_owned(),
+    object: STREAM_OBJECT.to_owned(),
   }
 }
 
