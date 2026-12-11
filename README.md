@@ -23,7 +23,8 @@ the service's routes takes; the console readers' test in `tests/owners.rs`, whic
 service that a reader reads only the projects the store's relation checks grant their account, every one where it
 grants every one, and nothing where no account service answers; and the screen's select check in `tests/choices.rs`, which holds that every value the
 screen lets be chosen from a list stands in bmo-ui's one select. The console bundle carries two browser tests.
-`client/tests/browser/composer-frame.test.ts` opens the screen in its dev host `client/dev-app/` over a stand-in of
+`client/tests/browser/composer-frame.test.ts` opens the screen in its dev host `client/dev-app/`, which relays to the
+service at `BMO_DEV_REVIEW_ADDRESS` with `BMO_DEV_REVIEW_TOKEN` and does not start without them, over a stand-in of
 the service and reads off the page, in both schemes, that the box a comment is written in has one frame among the
 code at 1280 and in the modal at 360 and at 1280, that the modal asks before throwing written words away and closes
 at once with none, and that its foot stays on a screen as short as a phone's with its keyboard up

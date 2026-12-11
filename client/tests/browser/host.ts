@@ -57,7 +57,7 @@ export async function stoodUp(): Promise<Host> {
   const address = `http://127.0.0.1:${port}`;
   const child = spawn("bun", ["x", "nuxt", "dev", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: DEV_APP,
-    env: { ...process.env, BMO_DEV_REVIEW_ADDRESS: service.address },
+    env: { ...process.env, BMO_DEV_REVIEW_ADDRESS: service.address, BMO_DEV_REVIEW_TOKEN: "dev-relay" },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"]
   });

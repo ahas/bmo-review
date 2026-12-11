@@ -77,11 +77,11 @@ pub fn unreadable(name: &str, state: ProjectState) -> Refused {
 /// The revision a request reads at, as a full hash: the one it names, HEAD where it names none; none where the
 /// one it names resolves to no commit of the checkout.
 pub async fn revision(checkout: &Checkout, asked: Option<&str>) -> Result<Option<String>, Refused> {
-  let head = head_of(&checkout.root).await.map_err(|state| unreadable(&checkout.name, state))?;
+  let head = head_of(&checkout.root).await.map_err(|why| why.refused(&checkout.name))?;
 
   match asked.map(str::trim).filter(|asked| !asked.is_empty()) {
     None => Ok(Some(head)),
-    Some(asked) => Ok(resolve_commit(&checkout.root, asked).await),
+    Some(asked) => resolve_commit(&checkout.root, asked).await,
   }
 }
 

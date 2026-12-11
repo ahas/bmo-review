@@ -125,13 +125,20 @@ struct Row {
 }
 
 impl Row {
-  fn event(self) -> Event {
-    Event {
+  fn event(self) -> Result<Event, Refused> {
+    let data = serde_json::from_str(&self.data).map_err(|why| {
+      Refused::failed(format!(
+        "event {} holds {:?} in events.data, which is no JSON: {why}",
+        self.id, self.data
+      ))
+    })?;
+
+    Ok(Event {
       id: self.id,
       kind: self.kind,
       at: self.at,
-      data: serde_json::from_str(&self.data).unwrap_or_default(),
-    }
+      data,
+    })
   }
 }
 
@@ -243,7 +250,7 @@ impl Events {
     .await
     .map_err(Refused::failed)?;
 
-    Ok(rows.into_iter().map(Row::event).collect())
+    rows.into_iter().map(Row::event).collect()
   }
 }
 

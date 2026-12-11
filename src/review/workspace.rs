@@ -9,7 +9,9 @@ use std::path::Path;
 
 use super::definitions::{self, Definition};
 use super::git::{OUTPUT_CAP, Run, git};
+use super::projects::unreadable;
 use super::secrets::{is_secret_folder, is_secret_path};
+use crate::http::Refused;
 use crate::settings::Limits;
 use crate::wire::{Commit, EntryKind, FileSource, Match, ProjectState, TreeEntry};
 
@@ -61,11 +63,11 @@ fn text_of(run: &Run, cut: bool) -> String {
   text
 }
 
-fn commits_of(output: &str) -> Vec<Commit> {
+fn commits_of(output: &str) -> Result<Vec<Commit>, Refused> {
   output
     .split('\u{1e}')
     .filter(|record| !record.is_empty())
-    .map(|record| {
+    .map(|record| -> Result<Commit, Refused> {
       let mut fields = record.split('\0');
       let mut next = || fields.next().unwrap_or_default().to_owned();
       let (id, short_id, subject, at, author_name) = (next(), next(), next(), next(), next());
@@ -75,16 +77,20 @@ fn commits_of(output: &str) -> Vec<Commit> {
         .map(str::to_owned)
         .collect();
 
-      Commit {
+      let seconds: i64 = at.trim().parse().map_err(|_| {
+        Refused::failed(format!("git log gave {at:?} as the commit time of {id}, which is no number"))
+      })?;
+
+      Ok(Commit {
         id,
         short_id,
         subject,
-        at: at.trim().parse::<i64>().unwrap_or(0).saturating_mul(1000),
+        at: seconds.saturating_mul(1000),
         author_name,
         files,
         diff: None,
         cut: false,
-      }
+      })
     })
     .collect()
 }
@@ -92,31 +98,34 @@ fn commits_of(output: &str) -> Vec<Commit> {
 /// A revision a request names, as the full hash of a commit object of this checkout, or none. Only hex is taken:
 /// a ref name, an expression, an object name with a path in it or a word that could be an option is no revision
 /// here.
-pub async fn resolve_commit(root: &Path, asked: &str) -> Option<String> {
+pub async fn resolve_commit(root: &Path, asked: &str) -> Result<Option<String>, Refused> {
   let hex =
     (7..=64).contains(&asked.len()) && asked.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
 
   if !hex {
-    return None;
+    return Ok(None);
   }
 
   verified(root, &format!("{asked}^{{commit}}")).await
 }
 
 /// The full hash an object name the service wrote verifies to as a commit.
-async fn verified(root: &Path, object: &str) -> Option<String> {
+async fn verified(root: &Path, object: &str) -> Result<Option<String>, Refused> {
   let run = git(root, &["rev-parse", "--verify", "--quiet", "--end-of-options", object], SMALL).await;
+
+  run.ran("rev-parse")?;
+
   let full = run.text().trim().to_owned();
   let whole = (full.len() == 40 || full.len() == 64) && full.bytes().all(|byte| byte.is_ascii_hexdigit());
 
-  (run.ok() && whole).then_some(full)
+  Ok((run.ok() && whole).then_some(full))
 }
 
 /// The commits of these full hashes described, in the order given, each with the files it touched against its
 /// first parent.
-pub async fn describe(root: &Path, hashes: &[String]) -> Option<Vec<Commit>> {
+pub async fn describe(root: &Path, hashes: &[String]) -> Result<Option<Vec<Commit>>, Refused> {
   if hashes.is_empty() {
-    return Some(Vec::new());
+    return Ok(Some(Vec::new()));
   }
 
   let mut args = vec![
@@ -135,7 +144,9 @@ pub async fn describe(root: &Path, hashes: &[String]) -> Option<Vec<Commit>> {
 
   let run = git(root, &args, OUTPUT_CAP).await;
 
-  run.ok().then(|| commits_of(&run.text()))
+  run.ran("log")?;
+
+  run.ok().then(|| commits_of(&run.text())).transpose()
 }
 
 /// Where a checkout stands: whether it has anything to show, its HEAD, its branch and how many uncommitted
@@ -159,34 +170,61 @@ impl Standing {
   }
 }
 
-/// A checkout's HEAD as a full hash, or the state that says why it has none to show.
-pub async fn head_of(root: &Path) -> Result<String, ProjectState> {
+/// Why a checkout has no HEAD to read: the state that says so, or git itself failing to run.
+pub enum Headless {
+  State(ProjectState),
+  Git(Refused),
+}
+
+impl Headless {
+  /// The refusal a route answers with for the checkout of project `name`.
+  pub fn refused(self, name: &str) -> Refused {
+    match self {
+      Self::State(state) => unreadable(name, state),
+      Self::Git(refused) => refused,
+    }
+  }
+}
+
+/// A checkout's HEAD as a full hash, or why it has none to show.
+pub async fn head_of(root: &Path) -> Result<String, Headless> {
   if !tokio::fs::metadata(root).await.is_ok_and(|found| found.is_dir()) {
-    return Err(ProjectState::Missing);
+    return Err(Headless::State(ProjectState::Missing));
   }
 
-  if !git(root, &["rev-parse", "--show-toplevel"], 4096).await.ok() {
-    return Err(ProjectState::NotGit);
+  let top = git(root, &["rev-parse", "--show-toplevel"], 4096).await;
+
+  top.ran("rev-parse").map_err(Headless::Git)?;
+
+  if !top.ok() {
+    return Err(Headless::State(ProjectState::NotGit));
   }
 
-  verified(root, "HEAD^{commit}").await.ok_or(ProjectState::NoCommits)
+  verified(root, "HEAD^{commit}")
+    .await
+    .map_err(Headless::Git)?
+    .ok_or(Headless::State(ProjectState::NoCommits))
 }
 
 /// Whether a checkout has anything to show, and where it stands.
-pub async fn checkout_state(root: &Path) -> Standing {
+pub async fn checkout_state(root: &Path) -> Result<Standing, Refused> {
   let head = match head_of(root).await {
     Ok(head) => head,
-    Err(state) => return Standing::unreadable(state),
+    Err(Headless::State(state)) => return Ok(Standing::unreadable(state)),
+    Err(Headless::Git(refused)) => return Err(refused),
   };
   let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], SMALL).await;
   let status = git(root, &["status", "--porcelain", "--untracked-files=no", "-z"], STATUS_CAP).await;
 
-  Standing {
+  branch.ran("symbolic-ref")?;
+  status.ran("status")?;
+
+  Ok(Standing {
     state: ProjectState::Ready,
     head: Some(head),
     branch: branch.ok().then(|| branch.text().trim().to_owned()),
     uncommitted: status.text().split('\0').filter(|entry| !entry.is_empty()).count() as u64,
-  }
+  })
 }
 
 fn entry_kind(mode: &str, kind: &str) -> Option<EntryKind> {
@@ -356,6 +394,8 @@ pub enum ListFailure {
   Cursor,
   /// git could not walk the history.
   Unreadable,
+  /// git could not be run.
+  Git(Refused),
 }
 
 /// A page of the commits reachable from `to` and not from `from`, that touched `path` where one is named, newest
@@ -384,6 +424,8 @@ pub async fn list_commits(
 
   let run = git(root, &args, OUTPUT_CAP).await;
 
+  run.ran("rev-list").map_err(ListFailure::Git)?;
+
   if !run.ok() {
     return Err(ListFailure::Unreadable);
   }
@@ -396,25 +438,35 @@ pub async fn list_commits(
   };
   let page: Vec<String> = hashes.iter().skip(start).take(limit).map(|hash| (*hash).to_owned()).collect();
   let more = hashes.len() > start + page.len();
-  let commits = describe(root, &page).await.ok_or(ListFailure::Unreadable)?;
+  let commits = describe(root, &page).await.map_err(ListFailure::Git)?.ok_or(ListFailure::Unreadable)?;
 
   Ok((commits, more))
 }
 
 /// One commit with its diff: the patch against its first parent, or against nothing for a root commit, over the
 /// files it touched that may be shown, cut at the diff ceiling.
-pub async fn read_commit_diff(root: &Path, commit: &str, limits: &Limits) -> Option<Commit> {
-  let mut described = describe(root, &[commit.to_owned()]).await?.into_iter().next()?;
+pub async fn read_commit_diff(
+  root: &Path,
+  commit: &str,
+  limits: &Limits,
+) -> Result<Option<Commit>, Refused> {
+  let Some(mut described) =
+    describe(root, &[commit.to_owned()]).await?.and_then(|found| found.into_iter().next())
+  else {
+    return Ok(None);
+  };
 
   if described.files.is_empty() {
     described.diff = Some(String::new());
-    return Some(described);
+    return Ok(Some(described));
   }
 
   let parents = git(root, &["rev-list", "--parents", "-n", "1", "--end-of-options", commit], SMALL).await;
 
+  parents.ran("rev-list")?;
+
   if !parents.ok() {
-    return None;
+    return Ok(None);
   }
 
   let listed = parents.text();
@@ -434,18 +486,20 @@ pub async fn read_commit_diff(root: &Path, commit: &str, limits: &Limits) -> Opt
 
   let run = git(root, &args, limits.diff_bytes).await;
 
+  run.ran("diff")?;
+
   if !run.ok() {
-    return None;
+    return Ok(None);
   }
 
   described.diff = Some(text_of(&run, run.cut));
   described.cut = run.cut;
 
-  Some(described)
+  Ok(Some(described))
 }
 
 // `grep -n -z` writes "<commit>:<path>\0<line>\0<text>\n" records.
-fn matches_of(output: &str, commit: &str, limits: &Limits) -> Vec<Match> {
+fn matches_of(output: &str, commit: &str, limits: &Limits) -> Result<Vec<Match>, Refused> {
   let prefix = format!("{commit}:");
   let mut matches = Vec::new();
   let mut rest = output;
@@ -457,7 +511,9 @@ fn matches_of(output: &str, commit: &str, limits: &Limits) -> Vec<Match> {
     if let Some(path) = name.strip_prefix(&prefix) {
       matches.push(Match {
         path: path.to_owned(),
-        line: line.parse().unwrap_or(0),
+        line: line.parse().map_err(|_| {
+          Refused::failed(format!("git grep gave {line:?} as a line number of {path}, which is no number"))
+        })?,
         text: cut_units(text, limits.match_line),
       });
     }
@@ -465,7 +521,7 @@ fn matches_of(output: &str, commit: &str, limits: &Limits) -> Vec<Match> {
     rest = after;
   }
 
-  matches
+  Ok(matches)
 }
 
 /// What a search found, and whether a ceiling cut it.
@@ -478,11 +534,19 @@ pub struct Found<T> {
 /// The lines of one revision that hold the words, as written and ignoring case. Binary files are passed over, a
 /// secret's lines never come back, and the search stops at its ceilings. git's grep takes no
 /// end-of-options marker: the words go in as the value of its pattern option.
-pub async fn search_tree(root: &Path, commit: &str, query: &str, limits: &Limits) -> Found<Match> {
+pub async fn search_tree(
+  root: &Path,
+  commit: &str,
+  query: &str,
+  limits: &Limits,
+) -> Result<Found<Match>, Refused> {
   let most = format!("--max-count={}", limits.search_per_file);
   let args = ["grep", "-I", "-n", "-i", "-F", "-z", "--no-color", &most, "-e", query, commit, "--"];
   let run = git(root, &args, SEARCH_CAP).await;
-  let mut items: Vec<Match> = matches_of(&run.text(), commit, limits)
+
+  run.ran("grep")?;
+
+  let mut items: Vec<Match> = matches_of(&run.text(), commit, limits)?
     .into_iter()
     .filter(|found| !is_secret_path(&found.path))
     .collect();
@@ -490,7 +554,7 @@ pub async fn search_tree(root: &Path, commit: &str, query: &str, limits: &Limits
 
   items.truncate(limits.search_total);
 
-  Found { items, cut }
+  Ok(Found { items, cut })
 }
 
 /// Where a name is declared at one revision: every family's shapes run at once, then each line kept only where
@@ -503,15 +567,18 @@ pub async fn find_definitions(
   reader: &str,
   name: &str,
   limits: &Limits,
-) -> Found<Definition> {
+) -> Result<Found<Definition>, Refused> {
   let most = format!("--max-count={}", limits.definition_scan_per_file);
   let pattern = definitions::definition_pattern(name);
   let args = ["grep", "-I", "-n", "-E", "-z", "--no-color", &most, "-e", &pattern, commit, "--"];
   let run: Run = git(root, &args, SEARCH_CAP).await;
+
+  run.ran("grep")?;
+
   let mut taken: HashMap<String, usize> = HashMap::new();
   let mut items = Vec::new();
 
-  for found_line in matches_of(&run.text(), commit, limits) {
+  for found_line in matches_of(&run.text(), commit, limits)? {
     let kind = if is_secret_path(&found_line.path) {
       None
     } else {
@@ -538,5 +605,5 @@ pub async fn find_definitions(
 
   items.truncate(limits.definition_total);
 
-  Found { items, cut }
+  Ok(Found { items, cut })
 }

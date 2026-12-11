@@ -7,11 +7,13 @@ use std::process::Stdio;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 
+use crate::http::Refused;
+
 /// The cap a run takes where it names none.
 pub const OUTPUT_CAP: usize = 64 * 1024 * 1024;
 
-// The exit code a run stands under when it was ended by a signal or could not be waited for: a failure, and one
-// a search reads as a run that did not finish.
+// The exit code a run stands under when it was ended by a signal or could not be run: a failure, and one a
+// search reads as a run that did not finish.
 const ENDED: i32 = 255;
 // How much is read from the output at a time.
 const CHUNK: usize = 64 * 1024;
@@ -22,19 +24,32 @@ pub struct Run {
   pub code: i32,
   pub out: Vec<u8>,
   pub cut: bool,
+  /// Why git could not be run or waited for, where it could not; a run git itself ended with a failing code has
+  /// none.
+  pub failure: Option<String>,
 }
 
 impl Run {
-  fn failed() -> Self {
+  fn failed(why: impl std::fmt::Display) -> Self {
     Self {
       code: ENDED,
       out: Vec::new(),
       cut: false,
+      failure: Some(why.to_string()),
     }
   }
 
   pub fn ok(&self) -> bool {
     self.code == 0
+  }
+
+  /// A refusal naming `what` where git could not be run or waited for; a run that ended with a failing code is the
+  /// caller's to read.
+  pub fn ran(&self, what: &str) -> Result<(), Refused> {
+    match &self.failure {
+      Some(why) => Err(Refused::failed(format!("git {what} could not be run: {why}"))),
+      None => Ok(()),
+    }
   }
 
   /// The output as text, a byte that is no UTF-8 read as the replacement character.
@@ -69,18 +84,23 @@ pub async fn git(root: &Path, args: &[&str], cap: usize) -> Run {
     .env("LC_ALL", "C")
     .kill_on_drop(true);
 
-  let Ok(mut child) = command.spawn() else {
-    return Run::failed();
+  let mut child = match command.spawn() {
+    Ok(child) => child,
+    Err(why) => return Run::failed(format!("git did not start: {why}")),
   };
   let Some(mut stdout) = child.stdout.take() else {
     end(&mut child).await;
-    return Run::failed();
+    return Run::failed("git gave no output to read");
   };
   let mut out = Vec::new();
   let mut chunk = vec![0; CHUNK];
   let read = loop {
     let count = match stdout.read(&mut chunk).await {
-      Err(_) | Ok(0) => break Read::Closed,
+      Err(why) => {
+        end(&mut child).await;
+        return Run::failed(format!("git's output could not be read: {why}"));
+      }
+      Ok(0) => break Read::Closed,
       Ok(count) => count,
     };
     let room = cap - out.len();
@@ -96,14 +116,19 @@ pub async fn git(root: &Path, args: &[&str], cap: usize) -> Run {
   match read {
     Read::Capped { cut } => {
       end(&mut child).await;
-      Run { code: 0, out, cut }
+      Run {
+        code: 0,
+        out,
+        cut,
+        failure: None,
+      }
     }
     Read::Closed => {
       let code = match child.wait().await {
         Ok(status) => status.code().unwrap_or(ENDED),
-        Err(_) => {
+        Err(why) => {
           end(&mut child).await;
-          ENDED
+          return Run::failed(format!("git could not be waited for: {why}"));
         }
       };
 
@@ -111,6 +136,7 @@ pub async fn git(root: &Path, args: &[&str], cap: usize) -> Run {
         code,
         out,
         cut: false,
+        failure: None,
       }
     }
   }

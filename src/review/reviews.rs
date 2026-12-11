@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use schemars::generate::SchemaGenerator;
 
-use super::projects::{self, unreadable};
+use super::projects;
 use super::records::{self, Written};
 use super::workspace::{cut_units, find_entry, head_of, read_tree_file, resolve_commit};
 use crate::events::{COMMENT_CREATED, REVIEW_CHANGED, REVIEW_CREATED};
@@ -316,10 +316,10 @@ async fn place_of(
     Refused::unprocessable("unknown-project", format!("no project is named {}", review.project_name))
   })?;
 
-  head_of(&checkout.root).await.map_err(|state| unreadable(&checkout.name, state))?;
+  head_of(&checkout.root).await.map_err(|why| why.refused(&checkout.name))?;
 
   let revision = resolve_commit(&checkout.root, &review.revision)
-    .await
+    .await?
     .ok_or_else(|| no_such_place(format!("revision {} can no longer be read", review.revision)))?;
   let entry = find_entry(&checkout.root, &revision, &path).await.ok_or_else(|| {
     no_such_place(format!("{path} is no file or folder of revision {revision} that may be shown"))

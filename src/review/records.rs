@@ -35,19 +35,32 @@ struct ReviewRow {
 }
 
 impl ReviewRow {
-  fn review(self) -> Review {
-    Review {
+  fn review(self) -> Result<Review, Refused> {
+    let state = ReviewState::parse(&self.state).ok_or_else(|| {
+      Refused::failed(format!(
+        "review {} holds the state {:?} in reviews.state, which is none",
+        self.id, self.state
+      ))
+    })?;
+    let item_ids = serde_json::from_str(&self.item_ids).map_err(|why| {
+      Refused::failed(format!(
+        "review {} holds {:?} in reviews.item_ids, which is no list of item numbers: {why}",
+        self.id, self.item_ids
+      ))
+    })?;
+
+    Ok(Review {
       id: self.id,
       project_name: self.project_name,
       revision: self.revision,
       title: self.title,
-      state: ReviewState::parse(&self.state).unwrap_or(ReviewState::Open),
+      state,
       author_name: self.author_name,
       comment_count: u64::try_from(self.comment_count).unwrap_or(0),
-      item_ids: serde_json::from_str(&self.item_ids).unwrap_or_default(),
+      item_ids,
       created_at: self.created_at,
       changed_at: self.changed_at,
-    }
+    })
   }
 }
 
@@ -88,7 +101,7 @@ pub async fn review(pool: &SqlitePool, id: i64) -> Result<Option<Review>, Refuse
     .await
     .map_err(failed)?;
 
-  Ok(row.map(ReviewRow::review))
+  row.map(ReviewRow::review).transpose()
 }
 
 /// One review inside a write, where it stands.
@@ -102,7 +115,7 @@ pub async fn review_in(
     .await
     .map_err(failed)?;
 
-  Ok(row.map(ReviewRow::review))
+  row.map(ReviewRow::review).transpose()
 }
 
 /// The reviews of the projects the reader sees a query narrows to, newest first, past the cursor: at most
@@ -128,7 +141,7 @@ pub async fn reviews(
   .await
   .map_err(failed)?;
 
-  Ok(rows.into_iter().map(ReviewRow::review).collect())
+  rows.into_iter().map(ReviewRow::review).collect()
 }
 
 /// A review opened, its id.

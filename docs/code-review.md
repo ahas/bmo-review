@@ -97,6 +97,9 @@
 - **What git answers is read in its machine formats:** NUL-separated records wherever git offers them.
 - **A run lasts until git ends.** No clock cuts it: its output is read up to a cap, a run past its cap is ended
   there, and a run whose request is dropped (the caller left) ends its git at once.
+- **A git that cannot be run, or whose answer does not read, fails the call** with 500 `failed` naming the git
+  command; it is never read as a checkout with no repository, no branch, no commit or a line number 0. A stored
+  state, item list or event data that does not read fails the read naming the column and the value.
 
 ### What is excluded
 

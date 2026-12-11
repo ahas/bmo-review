@@ -1,9 +1,18 @@
 // The dev relay: /proxy/<service>/<path...> forwarded to the review service at the address the environment names
-// (`BMO_DEV_REVIEW_ADDRESS`), with the credential it names (`BMO_DEV_REVIEW_TOKEN`) where it names one. Nothing of a
-// deployment's tokens stands here; the values come from the environment the host runs with.
+// (`BMO_DEV_REVIEW_ADDRESS`), with the credential it names (`BMO_DEV_REVIEW_TOKEN`). Nothing of a deployment's
+// tokens stands here; the values come from the environment the host runs with, and a host that names neither does
+// not start.
 
-const ADDRESS = process.env.BMO_DEV_REVIEW_ADDRESS ?? "http://127.0.0.1:13140";
-const TOKEN = process.env.BMO_DEV_REVIEW_TOKEN ?? "";
+function named(name: string): string {
+  const value = process.env[name];
+
+  if (value === undefined || value === "") throw new Error(`${name} is not set: the dev relay needs it`);
+
+  return value;
+}
+
+const ADDRESS = named("BMO_DEV_REVIEW_ADDRESS");
+const TOKEN = named("BMO_DEV_REVIEW_TOKEN");
 
 export default defineEventHandler(async (event) => {
   const rest = event.path.replace(/^\/proxy\/[^/]+/, "");
@@ -13,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const response = await fetch(`${ADDRESS}${rest}`, {
     method: event.method,
     headers: {
-      ...(TOKEN === "" ? {} : { authorization: `Bearer ${TOKEN}` }),
+      authorization: `Bearer ${TOKEN}`,
       ...(type === null ? {} : { "content-type": type })
     },
     // The body rides through as the bytes the caller sent, as the console's relay does.

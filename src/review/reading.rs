@@ -53,18 +53,20 @@ impl Route for Projects {
     let seen = call.seen().await?;
     let (checkouts, more) = projects::page(call.standing(), &seen, query.after.as_deref(), limit);
     let items = join_all(checkouts.into_iter().map(|checkout| async move {
-      let standing = checkout_state(&checkout.root).await;
+      let standing = checkout_state(&checkout.root).await?;
 
-      Project {
+      Ok(Project {
         name: checkout.name,
         checkout: checkout.root.display().to_string(),
         state: standing.state,
         head: standing.head,
         branch: standing.branch,
         uncommitted_count: standing.uncommitted,
-      }
+      })
     }))
-    .await;
+    .await
+    .into_iter()
+    .collect::<Result<Vec<Project>, Refused>>()?;
 
     Ok(answer(StatusCode::OK, &Page { items, more }))
   }
@@ -199,6 +201,7 @@ impl Route for Commits {
           ListFailure::Path => Refused::not_found(format!("{path} is not a path that may be shown")),
           ListFailure::Cursor => Refused::bad_request("after is no commit of this list"),
           ListFailure::Unreadable => Refused::failed("the history could not be read"),
+          ListFailure::Git(refused) => refused,
         })?;
 
     Ok(answer(StatusCode::OK, &Page { items, more }))
@@ -231,7 +234,7 @@ impl Route for CommitDiff {
     let checkout = project_of(&mut call).await?;
     let revision = require_revision(&checkout, Some(&asked)).await?;
     let commit = read_commit_diff(&checkout.root, &revision, &call.standing().settings.limits)
-      .await
+      .await?
       .ok_or_else(|| Refused::failed(format!("commit {revision} could not be read")))?;
 
     Ok(answer(StatusCode::OK, &commit))
@@ -276,7 +279,7 @@ impl Route for Matches {
 
     let checkout = project_of(&mut call).await?;
     let revision = require_revision(&checkout, query.revision.as_deref()).await?;
-    let found = search_tree(&checkout.root, &revision, &words, &limits).await;
+    let found = search_tree(&checkout.root, &revision, &words, &limits).await?;
 
     Ok(answer(StatusCode::OK, &search_page(found, query.after, query.limit)?))
   }
@@ -326,7 +329,7 @@ impl Route for Definitions {
       &name,
       &call.standing().settings.limits,
     )
-    .await;
+    .await?;
     let found = Found {
       items: found
         .items
