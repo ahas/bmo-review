@@ -11,7 +11,7 @@ use crate::owners::ACTING_ACCOUNT;
 use crate::wire::{
   Comment, CommentQuery, Commit, CommitQuery, Definition, DefinitionQuery, Event, EventQuery, FileQuery,
   FileSource, Filing, Health, Match, MatchQuery, NewComment, NewFiling, NewReview, Page, Project,
-  ProjectQuery, Review, ReviewChange, ReviewQuery, TreeEntry, TreeQuery, WireError,
+  ProjectQuery, Review, ReviewQuery, TreeEntry, TreeQuery, WireError,
 };
 
 /// The query of a route that takes none.
@@ -191,11 +191,6 @@ impl ReviewClient {
   /// `GET /reviews/{reviewId}`.
   pub async fn review(&self, review_id: i64) -> Called<Review> {
     self.get(&["reviews", &review_id.to_string()], &NO_QUERY).await
-  }
-
-  /// `PATCH /reviews/{reviewId}`.
-  pub async fn change_review(&self, review_id: i64, change: &ReviewChange) -> Called<Review> {
-    self.send(Method::PATCH, &["reviews", &review_id.to_string()], change).await
   }
 
   /// `GET /reviews/{reviewId}/comments`.
