@@ -4,7 +4,7 @@
 [server]
 # Where the service answers, as host:port.
 listen = "127.0.0.1:3340"
-# The service token every caller of the routes at their own paths presents. A deployment names its own.
+# The service token, taken at the routes' own paths beside each unit's own key. A deployment names its own.
 token = ""
 
 [store]

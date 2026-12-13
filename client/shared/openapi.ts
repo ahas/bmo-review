@@ -235,7 +235,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone. */
+        /** The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or key. */
         get: operations["readConsoleManifest"];
         put?: never;
         post?: never;
@@ -252,7 +252,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's role. */
+        /** A file of the console bundle at the path the manifest names: the words to the console's credential or key, the module, the stylesheet and every other file to it with the manifest's role. */
         get: operations["readConsoleFile"];
         put?: never;
         post?: never;
@@ -544,8 +544,8 @@ export interface components {
         /**
          * @description A failure, in the common error shape. The codes:
          *     - `bad-request` (400): the body, the query or the path is not the shape the route takes
-         *     - `unauthorized` (401): the bearer token is missing or wrong
-         *     - `forbidden` (403): under /screen, or for the console bundle's module and stylesheet, the console's call names no role that opens the screen
+         *     - `unauthorized` (401): the bearer is missing, or is neither the route's token nor taken as a unit's key
+         *     - `forbidden` (403): a unit's key does not hold what the call needs; under /screen, or for the console bundle's module and stylesheet, the console's call names no role that opens the screen; or the console's own read of the events is not granted by the account service
          *     - `no-route` (404): no route answers the method and path
          *     - `not-found` (404): nothing stands at the project, the revision, the path, the review or the console bundle's file the request names, or the caller does not see its project
          *     - `conflict` (409): the review's states do not allow the change
@@ -557,7 +557,7 @@ export interface components {
          *     - `not-a-name` (422): the definition search does not take the word
          *     - `filing-refused` (422): the job service refused the item
          *     - `failed` (500): the service failed
-         *     - `upstream-failed` (502): the job service could not be reached or failed, or, for a call naming an account, the account service
+         *     - `upstream-failed` (502): the job service could not be reached or failed, or, for a call naming an account or under a unit's key, the account service
          */
         Error: {
             headers: {
@@ -1047,7 +1047,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone. */
+            /** @description The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or key. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1071,7 +1071,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's role. */
+            /** @description A file of the console bundle at the path the manifest names: the words to the console's credential or key, the module, the stylesheet and every other file to it with the manifest's role. */
             200: {
                 headers: {
                     [name: string]: unknown;

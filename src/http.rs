@@ -439,7 +439,7 @@ fn header_word<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
 }
 
 /// A route at its own path is let in with the service token as its bearer, or a unit's key the account service holds
-/// the call's relation for; an empty token lets nobody in.
+/// the call's relation for; an empty token lets no token in.
 async fn require_service_token(
   State(standing): State<Arc<Standing>>,
   mut request: Request,

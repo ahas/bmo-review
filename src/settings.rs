@@ -45,8 +45,7 @@ pub struct Settings {
 pub struct Server {
   /// Where the service answers.
   pub listen: SocketAddr,
-  /// The service token, the bearer every caller of the routes at their own paths presents; an empty one lets no
-  /// caller in.
+  /// The service token, taken at the routes' own paths beside each unit's key; an empty one lets no token in.
   pub token: String,
 }
 

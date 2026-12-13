@@ -73,5 +73,5 @@ Otherwise the text is JSON with `status`, `code` and `error`, the service's Engl
 | `no-such-place` | The comment's path is no file or folder of the revision, or its lines lie off the file. Read the diff again and fix `path`, `line` or `endLine`. |
 | `conflict` | The review's state does not allow the change. Read it with `review_review` and go on from its state. |
 | `bad-request` | The arguments are not the entry's shape. Fix what the sentence names and call again. |
-| `unauthorized`, `failed` | The tool's token is wrong, or the service failed. Report the sentence; do not retry. |
+| `unauthorized`, `failed` | The tool's key or token is wrong, or the service failed. Report the sentence; do not retry. |
 | no `code` | The service could not be reached. Report the sentence. |

@@ -72,5 +72,5 @@ service's English sentence. Match on `code`:
 | `filing-refused` | The job service refused the item; its code and sentence are in the error. Fix the queue name or the fields and call again. |
 | `upstream-failed` | The job service could not answer. Try once more, then report the sentence. |
 | `bad-request` | The arguments are not the tool's shape. Fix what the sentence names and call again. |
-| `unauthorized`, `failed` | The server's token is wrong, or the service failed. Report the sentence; do not retry. |
+| `unauthorized`, `failed` | The server's key or token is wrong, or the service failed. Report the sentence; do not retry. |
 | no `code` | The service could not be reached. Report the sentence. |

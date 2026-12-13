@@ -34,7 +34,7 @@ file = "env/review-console.token"
 # The release's settings.local.toml. The store stands under the data root. The one project at first is the index
 # checkout the install ran from; more are added as further [[projects]] tables and a restart
 # (docs/code-review.md, 「Where the projects come from」). Items filed from a review go to bmo-job under the
-# token it gives this service, the hosted tool asks the receiver which account a call acts for, and a reader of
+# review's key, else the token it gives this service, the hosted tool asks the receiver which account a call acts for, and a reader of
 # the console sees the projects the account service's relation checks grant their account, asked on the account
 # service's server port with the token it gives its callers (docs/api.md, 「The console face」).
 [[settings]]

@@ -62,7 +62,8 @@ relation = "viewer"
 object = "review/health:root"
 why = "The testbed probes the service's health."
 
-# no relation: the operator's `health`, `console-reach`, `mcp` and route commands run on this machine and use the
-#   service token of the deployment's settings.
+# no relation: the operator's `health`, `console-reach` and `mcp` commands run on this machine and use the service
+#   token of the deployment's settings.
+# no relation: the client's dev app relays to the service with `BMO_DEV_REVIEW_TOKEN` on a developer's machine.
 # no relation: the calls of the account service, the receiver and bmo-job are calls on those units' objects, and a
 #   project's reach is asked on agency's repository objects; those units declare and judge them.

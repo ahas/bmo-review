@@ -285,8 +285,8 @@ session's issuer wrote and no argument can change, and reads the `account` the h
 
 A call reads the deployment's settings from the data root the record's variable `BMO_DATA_DIR` names: the
 built-in defaults, then that root's `env/review.toml`, the file each release links as `settings.local.toml`; the
-environment is not read. It reaches the service at `http://` and `server.listen` with `server.token`, and the
-receiver at `receiver.address` with `receiver.token`.
+environment is not read. It reaches the service at `http://` and `server.listen` and the receiver at
+`receiver.address`, both under the tool host's key first, then with `server.token` and `receiver.token`.
 
 The deployment places the tool once the release is laid, copying the binary, the manifest, the manual and the
 schemas into `tools/code-review/.placed/`, and registers that folder with the tool host under the service
