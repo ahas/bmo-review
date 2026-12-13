@@ -8,21 +8,22 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{FromRequestParts, Query, RawPathParams, Request, State};
-use axum::http::{Method, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{MethodFilter, MethodRouter};
-use bmo_console_face::ConsoleFace;
-use bmo_job_client::JobClient;
+use bmo_console_face::{ConsoleFace, OWNER_KEY_HEADER};
+use bmo_job_client::{ClientFailure, Item, JobClient, NewItem};
 use schemars::generate::SchemaGenerator;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tower::ServiceExt;
 
 use crate::console;
+use crate::designed;
 use crate::events::Events;
 use crate::openapi::Stated;
-use crate::owners::{self, Owners, Reader, Seen};
+use crate::owners::{self, ACTING_ACCOUNT, Owners, Reader, Seen};
 use crate::settings::Settings;
 use crate::store::Store;
 use crate::wire::WireError;
@@ -34,7 +35,7 @@ pub trait Route: Send + Sync + 'static {
   const METHOD: Method;
   /// The path, in the router's own syntax: `/reviews/{reviewId}`.
   const PATH: &'static str;
-  /// Whether the console reads the route itself, naming no account, on its credential alone: such a call under the
+  /// Whether the console reads the route itself, naming no account, on its credential or key: such a call under the
   /// console's prefix stands outside the screen's guard of role and owner key and reaches the route marked
   /// (`Call::console_itself`), which judges it. A path of such a route names no parameter.
   const READ_BY_CONSOLE_ITSELF: bool = false;
@@ -201,8 +202,9 @@ pub struct Standing {
   pub store: Store,
   /// The event log every reader of `GET /events` hears.
   pub events: Events,
-  /// The job service's client, at the address the settings name.
+  /// The job service's client, at the address the settings name, and the same under the service's own key.
   pub job: JobClient,
+  job_keyed: Option<JobClient>,
   /// The account service, asked which projects a reader reaches by its relation checks.
   pub owners: Arc<Owners>,
   /// The console face, where a console credential is set and the bundle's folder holds a bundle.
@@ -213,31 +215,70 @@ impl Standing {
   /// What the service stands on, or why a client of another unit cannot be made. A console face that cannot be
   /// built leaves the service with none, and says why on standard error.
   pub fn new(settings: Settings, store: Store) -> Result<Self, String> {
-    let job = JobClient::new(&settings.job.address, &settings.job.token)
-      .map_err(|why| format!("the job service's address does not read: {why}"))?;
-    let owners = Owners::new(&settings.account, &settings.projects)?;
-    let face = console_face(&settings);
+    Self::keyed(settings, store, None)
+  }
+
+  /// The same, calling other units under `key`, the service's own, first.
+  pub fn keyed(settings: Settings, store: Store, key: Option<&str>) -> Result<Self, String> {
+    let job_under = |token: &str| {
+      JobClient::new(&settings.job.address, token)
+        .map_err(|why| format!("the job service's address does not read: {why}"))
+    };
+    let job = job_under(&settings.job.token)?;
+    let job_keyed = key.map(job_under).transpose()?;
+    let owners = Arc::new(Owners::new(&settings.account, &settings.projects)?.keyed(key));
+    let face = console_face(&settings, &owners);
 
     Ok(Self {
       settings: Arc::new(settings),
       events: Events::new(store.clone()),
       store,
       job,
-      owners: Arc::new(owners),
+      job_keyed,
+      owners,
       face,
     })
   }
 }
 
+impl Standing {
+  /// An item filed in the job service: under the service's key first, and once more under the token where the key
+  /// is refused.
+  pub async fn create_item(&self, item: &NewItem) -> Result<Item, ClientFailure> {
+    if let Some(keyed) = &self.job_keyed {
+      match keyed.create_item(item).await {
+        Err(ClientFailure::Answered {
+          status: 401 | 403, ..
+        }) => {
+          eprintln!(
+            "bmo-review: the job service refused a call under the service's key; asked under the token"
+          );
+        }
+        answered => return answered,
+      }
+    }
+
+    self.job.create_item(item).await
+  }
+
+  // Whether a bearer that is none of the settings' tokens is asked of the account service as a unit's key.
+  fn takes_key(&self, bearer: &str) -> bool {
+    !bearer.is_empty()
+      && self.owners.named()
+      && bearer != self.settings.server.token
+      && bearer != self.settings.console.token
+  }
+}
+
 // The console face of the settings, none where no console credential is set or the folder holds no bundle.
-fn console_face(settings: &Settings) -> Option<ConsoleFace> {
+fn console_face(settings: &Settings, owners: &Arc<Owners>) -> Option<ConsoleFace> {
   if settings.console.token.is_empty() {
     eprintln!("bmo-review: the console face is not served: no console credential is set");
 
     return None;
   }
 
-  console::face(&settings.console.folder, &settings.console.token)
+  console::face(&settings.console.folder, settings, owners)
     .inspect_err(|why| eprintln!("bmo-review: the console face is not served: {why}"))
     .ok()
 }
@@ -278,7 +319,7 @@ impl Call {
   }
 
   /// Whether the call is the console's own read, naming no account: it stands under the console's prefix, outside
-  /// the screen's guard, on the console credential alone (`Route::READ_BY_CONSOLE_ITSELF`).
+  /// the screen's guard, on the console's credential or key (`Route::READ_BY_CONSOLE_ITSELF`).
   pub fn console_itself(&self) -> bool {
     self.request.extensions().get::<owners::ConsoleItself>().is_some()
   }
@@ -376,35 +417,108 @@ pub const PAGE: usize = 100;
 /// The most a list's page holds.
 pub const MOST_PAGE: usize = 1_000;
 
-/// A route at its own path is let in only with the service token as its bearer; an empty token lets nobody in.
-async fn require_service_token(
-  State(standing): State<Arc<Standing>>,
-  request: Request,
-  next: Next,
-) -> Response {
-  bearer_is(&standing.settings.server.token, request, next).await
+fn bearer(request: &Request) -> Option<String> {
+  request
+    .headers()
+    .get(header::AUTHORIZATION)
+    .and_then(|value| value.to_str().ok())
+    .and_then(|value| value.strip_prefix("Bearer "))
+    .map(str::to_owned)
 }
 
-/// A route under the console's prefix is let in only with the console credential as its bearer.
+fn unauthorized() -> Response {
+  Refused::new(StatusCode::UNAUTHORIZED, "unauthorized", "a missing or wrong token").into_response()
+}
+
+fn header_word<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
+  request
+    .headers()
+    .get(name)
+    .and_then(|value| value.to_str().ok())
+    .filter(|word| !word.trim().is_empty())
+}
+
+/// A route at its own path is let in with the service token as its bearer, or a unit's key the account service holds
+/// the call's relation for; an empty token lets nobody in.
+async fn require_service_token(
+  State(standing): State<Arc<Standing>>,
+  mut request: Request,
+  next: Next,
+) -> Response {
+  match bearer(&request) {
+    Some(token)
+      if !standing.settings.server.token.is_empty() && token == standing.settings.server.token =>
+    {
+      next.run(request).await
+    }
+    Some(key) if standing.takes_key(&key) => match admit_at_own_path(&standing, &key, &mut request).await {
+      Ok(()) => next.run(request).await,
+      Err(refused) => refused.into_response(),
+    },
+    _ => unauthorized(),
+  }
+}
+
+// A keyed call at a route's own path, judged and marked with whom it reads for.
+async fn admit_at_own_path(standing: &Standing, key: &str, request: &mut Request) -> Result<(), Refused> {
+  if request.uri().path() == "/health" {
+    return designed::require(&standing.owners, key, designed::VIEWER, designed::HEALTH, None).await;
+  }
+  let named = header_word(request, ACTING_ACCOUNT).or_else(|| header_word(request, OWNER_KEY_HEADER));
+  let person =
+    designed::admitted(&standing.owners, key, request.method(), request.uri().path(), named).await?;
+
+  match person {
+    Some(person) => {
+      request
+        .headers_mut()
+        .insert(HeaderName::from_static(ACTING_ACCOUNT), HeaderValue::from(person));
+    }
+    None => {
+      request.extensions_mut().insert(owners::ConsoleItself);
+    }
+  }
+
+  Ok(())
+}
+
+/// A route under the console's prefix is let in with the console credential as its bearer, or the console's key,
+/// judged for the reader its owner key names.
 async fn require_console_credential(
   State(standing): State<Arc<Standing>>,
   request: Request,
   next: Next,
 ) -> Response {
-  bearer_is(&standing.settings.console.token, request, next).await
+  match bearer(&request) {
+    Some(token)
+      if !standing.settings.console.token.is_empty() && token == standing.settings.console.token =>
+    {
+      next.run(request).await
+    }
+    Some(key) if standing.takes_key(&key) => {
+      let method = request.method().clone();
+      let path = request.uri().path().to_owned();
+      let named = header_word(&request, OWNER_KEY_HEADER).map(str::to_owned);
+
+      match admit_under_screen(&standing, &key, &method, &path, named.as_deref()).await {
+        Ok(()) => next.run(request).await,
+        Err(refused) => refused.into_response(),
+      }
+    }
+    _ => unauthorized(),
+  }
 }
 
-async fn bearer_is(expected: &str, request: Request, next: Next) -> Response {
-  let presented = request
-    .headers()
-    .get(header::AUTHORIZATION)
-    .and_then(|value| value.to_str().ok())
-    .and_then(|value| value.strip_prefix("Bearer "));
+async fn admit_under_screen(
+  standing: &Standing,
+  key: &str,
+  method: &Method,
+  path: &str,
+  named: Option<&str>,
+) -> Result<(), Refused> {
+  designed::require(&standing.owners, key, designed::EDITOR, designed::CONSOLE, None).await?;
 
-  match presented {
-    Some(token) if !expected.is_empty() && token == expected => next.run(request).await,
-    _ => Refused::new(StatusCode::UNAUTHORIZED, "unauthorized", "a missing or wrong token").into_response(),
-  }
+  designed::admitted(&standing.owners, key, method, path, named).await.map(|_| ())
 }
 
 /// The routes the console reads itself, and the method and path of each.
@@ -450,8 +564,9 @@ async fn no_route(request: Request) -> Response {
   .into_response()
 }
 
-/// The router answering every registered route behind the service token, and, where a console face stands, its
-/// routes and every registered route again under the console's prefix, behind the console credential and the
+/// The router answering every registered route behind the service token or a key, and, where a console face stands,
+/// its routes and every registered route again under the console's prefix, behind the console's credential or key
+/// and the
 /// face's guard of the screen's role, each call there marked with the reader the console names; or what is wrong
 /// with the routes linked in.
 pub fn router(standing: Standing) -> Result<Router, Vec<String>> {

@@ -1,0 +1,68 @@
+# What this service's own design allows, declared to the account service under its key every time it starts
+# (docs/api.md, 「Who calls」). Each line's object stands in this service's own namespace. The classes of route a key
+# is judged on are `review/screen:*` (every route a person is read for), `review/health:root`, the console's own
+# standing and the event stream read for no person; which projects a person reaches is judged on each repository.
+
+# The console acts for every signed-in person.
+[[relation]]
+subject = "service:web"
+relation = "act_for"
+object = "review/user:*"
+why = "The console calls the screens' routes for the signed-in person."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "review/screen:*"
+why = "The console reads and writes the screens' routes for the person."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "review/console:root"
+why = "The console is the unit whose screens the console face guards; no other unit holds this."
+
+# The hosted tool, run by the agency's tool host, acts for the person its holder stands for.
+[[relation]]
+subject = "service:agency"
+relation = "act_for"
+object = "review/user:*"
+why = "The tool host calls the code review tool for the person the tool session's holder stands for."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "review/screen:*"
+why = "The code review tool reads projects, opens reviews and comments."
+
+# Every signed-in person uses the screens.
+[[relation]]
+subject = "user:*"
+relation = "editor"
+object = "review/screen:*"
+why = "Every signed-in person uses the screens; the projects they reach are judged on each repository."
+
+# The event stream read for no person: the console's own, which hands a screen what changed.
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "review/stream:events"
+why = "The console reads the event stream for itself."
+
+[[relation]]
+subject = "system:root"
+relation = "owner"
+object = "review/stream:events"
+why = "The platform owns the event stream, which lets the console's own read of it through."
+
+# The deployment's health probe.
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "review/health:root"
+why = "The testbed probes the service's health."
+
+# no relation: the operator's `health`, `console-reach`, `mcp` and route commands run on this machine and use the
+#   service token of the deployment's settings.
+# no relation: the calls of the account service, the receiver and bmo-job are calls on those units' objects, and a
+#   project's reach is asked on agency's repository objects; those units declare and judge them.

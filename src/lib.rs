@@ -4,6 +4,7 @@
 
 pub mod client;
 pub mod console;
+pub mod designed;
 pub mod events;
 pub mod health;
 pub mod http;
@@ -40,7 +41,8 @@ const STREAM_OWNER_RETRY: std::time::Duration = std::time::Duration::from_secs(5
 pub async fn serve(settings: Settings) -> Result<(), String> {
   let store = Store::open(&settings.store.path).await.map_err(|why| why.to_string())?;
   let listen = settings.server.listen;
-  let standing = Standing::new(settings, store)?;
+  let key = designed::key().inspect_err(|why| eprintln!("bmo-review: {why}")).ok();
+  let standing = Standing::keyed(settings, store, key.as_deref())?;
   let events = standing.events.clone();
   let owners = standing.owners.clone();
   let router = http::router(standing).map_err(|faults| faults.join("; "))?;
@@ -48,6 +50,7 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
     .await
     .map_err(|why| format!("{listen} could not be listened on: {why}"))?;
 
+  tokio::spawn(designed::keep_declared(owners.clone(), designed::PAUSE));
   tokio::spawn(async move { owners.own_stream(STREAM_OWNER_RETRY).await });
 
   // Both roads answer this router: the address configured, and the machine's socket beside its port.

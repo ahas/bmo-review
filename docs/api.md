@@ -11,13 +11,13 @@ it. A change to anything here changes this document and that one in the same com
 
 The common wire format and the API design rules are bmo-chat's `docs/conventions.md`; this service keeps them.
 
-- **Every route needs `Authorization: Bearer <token>`,** the service token (`[server] token`); a missing or wrong
-  token is answered 401 `unauthorized`. An empty token in the settings lets no caller in. The token lets a caller
-  in and reaches no project by itself: a call reads within the reach of the account it names in `Acting-Account`
+- **Every route needs `Authorization: Bearer <token>`,** the service token (`[server] token`) or a unit's own
+  key (「Who calls」); a missing one is answered 401 `unauthorized`. An empty token in the settings matches no
+  bearer. The token lets a caller in and reaches no project by itself: a call reads within the reach of the account it names in `Acting-Account`
   (「Whose projects a reader sees」).
 - **Every route is answered again under `/screen`,** the console's prefix (「The console face」), to the console
-  credential (`[console] token`) alone and held there to the screen's role and owner key, as the console face
-  guards it, except the reads of the events (「Events」). A route answers under the prefix as it
+  credential (`[console] token`) or the console's key (「Who calls」) and held there to the screen's role and owner
+  key, as the console face guards it, except the reads of the events (「Events」). A route answers under the prefix as it
   answers at its own path, but that a reader reads only the projects the account service's relation checks grant their account (「The console face」, 「Whose projects a
   reader sees」). Where no console face stands, nothing is answered under the prefix.
 - **Bodies are JSON, both ways, with field names in camelCase.**
@@ -140,7 +140,7 @@ open and migrated.
   the call stands outside the screen's guard of role like the console's own read, and an `Owner-Role` it names is
   ignored. It hears the events of the projects it holds, and is answered 403 `forbidden` where it holds none; a
   call at the route's own path names its account in `Acting-Account` and hears none of them where it names none.
-- **The console's own read** is `/screen/events` with the console credential alone and no owner key, as the
+- **The console's own read** is `/screen/events` with the console's credential or key and no owner key, as the
   console follows the stream for notices and counts; it stands outside the screen's guard of role and owner key,
   and an `Owner-Role` it names is ignored. It hears every event where the account service answers that
   `system:root` holds `viewer` on `review/stream:events`, and is answered 403 `forbidden` where it answers no, or
@@ -161,8 +161,8 @@ open and migrated.
 | Status | Code | When |
 |---|---|---|
 | 400 | `bad-request` | the body, the query or the path is not the shape the route takes; the sentence names what is wrong |
-| 401 | `unauthorized` | no token, or not the one the settings name for the route |
-| 403 | `forbidden` | under `/screen`, the console's call names no role that opens the screen; or, on the events, the reader holds no project, or the console's own read is not granted by the account service |
+| 401 | `unauthorized` | no bearer, or one that is neither the route's own token nor taken as a unit's key |
+| 403 | `forbidden` | a unit's key does not hold what the call needs (「Who calls」); under `/screen`, the console's call names no role that opens the screen; or, on the events, the reader holds no project, or the console's own read is not granted by the account service |
 | 404 | `no-route` | no route answers the method and path |
 | 404 | `not-found` | nothing stands at the project, the revision, the path or the review the request names, or the caller does not see its project |
 | 409 | `conflict` | the review's states do not allow the change |
@@ -174,12 +174,32 @@ open and migrated.
 | 422 | `not-a-name` | the definition search does not take the word |
 | 422 | `filing-refused` | the job service refused the item |
 | 500 | `failed` | the service failed; the sentence is the failure |
-| 502 | `upstream-failed` | the job service could not be reached or failed, or, for a call naming an account, the account service |
+| 502 | `upstream-failed` | the job service could not be reached or failed, or, for a call naming an account or under a unit's key, the account service |
+
+## Who calls
+
+- **The service token** is let in at the routes' own paths and **the console credential** under `/screen`, neither
+  judged by a relation of its own.
+- **Any other bearer is a unit's key,** where an account service is named, judged by its `POST /callers/check`
+  before the route: `viewer` to read and `editor` otherwise on `review/screen:*`; `GET /health` asks `viewer` on
+  `review/health:root`; `GET /events` naming no account asks `viewer` on `review/stream:events` and is then the
+  console's own read; under `/screen` the key also needs `editor` on `review/console:root`, the console's own.
+- **A call naming a person is asked twice and both must hold:** the unit's own line on the object, and the same
+  `for` that account. The person is the one `Acting-Account` names, or `Owner-Key` where it names none, and under
+  `/screen` the one `Owner-Key` names. A key naming no person is refused everywhere else.
+- A key that holds nothing of the call, or that the account service does not know, is 403 `forbidden`; where the
+  account service does not answer, 502 `upstream-failed`.
+- **The service's designed relations** stand in `relations.toml`; the service declares the whole list under its
+  key (`env/identity/review.token` under the data root) each time it starts (`PUT /relations/designed`), asking
+  again while the account service does not answer.
 
 ## Calls this service makes
 
-Each unit is reached only through the client it publishes, at the base address and with the token the settings
-name, and its contract is that unit's own document.
+Each unit is reached only through the client it publishes, at the base address the settings name, and its
+contract is that unit's own document. A call goes under this service's own key first and, where the unit refuses
+it (401 or 403), once more with the token the settings name; the account service is sent the token as the bearer
+and the key in `Caller-Key`, and asked again without it where refused. The hosted tool calls under the agency's
+key (`env/identity/agency.token`) first.
 
 - **bmo-job,** through `bmo-job-client`, taken from its checkout beside this one: `POST /items` for a filing, with the caller's `title`,
   its `brief` as the item's `goal`, its `queueName`, and as `labels` the review's `reviewId`, `projectName` and `revision`; this service
@@ -189,7 +209,8 @@ name, and its contract is that unit's own document.
   `agency/repository:<name>` for each project the settings name and reads which of them the store grants the account
   (「Whose projects a reader sees」). What it answered is kept two seconds at most per account, and a call it has
   not answered in five seconds counts as not answered. It also asks `POST /relations/check` for the console's own
-  read of the events, and writes `PUT /relations` once as it starts (「Events」).
+  read of the events, and writes `PUT /relations` once as it starts (「Events」). It asks `POST /callers/check`
+  for a call under a unit's key and declares its relations with `PUT /relations/designed` (「Who calls」).
 - **The receiver,** through `receiver-client`, taken from its checkout beside this one: `GET /acting-account`
   with the session's holder as `supervisor`, from the hosted tool alone, before each call (「The hosted tool」);
   the tool reads the `account` the holder acts as.
@@ -324,7 +345,7 @@ binary (a deployment's root); then `BMO_REVIEW_<TABLE>__<KEY>` in the environmen
 | Table | Key | What it is |
 |---|---|---|
 | `server` | `listen` | where the service answers, as `host:port` |
-| `server` | `token` | the service token, the bearer every caller of the routes at their own paths presents |
+| `server` | `token` | the service token, the bearer a caller of the routes at their own paths presents where it has no key of its own |
 | `store` | `path` | the SQLite file the reviews, comments, filings and events stand in |
 | `projects` | a list of `name`, `checkout` | the projects: each checkout that can be read, under the name it is asked by |
 | `job` | `address`, `token` | bmo-job's base address and the token it takes |

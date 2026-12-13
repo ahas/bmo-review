@@ -6,6 +6,8 @@
 //! reach: no credential, the service token among them, reaches a project by itself.
 
 use std::collections::{BTreeSet, HashMap};
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::extract::Request;
@@ -13,7 +15,9 @@ use axum::http::HeaderMap;
 use axum::middleware::Next;
 use axum::response::Response;
 use bmo_console_face::OWNER_KEY_HEADER;
-use bmo_web_client::{AccountClient, Relation, RelationChecks};
+use bmo_web_client::{
+  AccountClient, CallerCheck, ClientFailure, DesignedRelation, DesignedRelations, Relation, RelationChecks,
+};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -38,7 +42,7 @@ const OBJECT_LONGEST: usize = 512;
 /// The platform's own subject, which the console's read of the stream stands for where it names no account.
 const STREAM_SUBJECT: &str = "system:root";
 /// The object the event stream's relations are asked and written on (`docs/api.md`, 「Events」).
-const STREAM_OBJECT: &str = "review/stream:events";
+pub const STREAM_OBJECT: &str = "review/stream:events";
 
 /// Marks a call that is the console's own read of a route (`Route::READ_BY_CONSOLE_ITSELF`): it names no account.
 #[derive(Clone, Copy, Debug)]
@@ -121,9 +125,15 @@ struct Answered {
   seen: BTreeSet<String>,
 }
 
-/// The account service asked which projects a reader reaches, with what it last answered per account.
+/// The account service asked which projects a reader reaches and what a unit's key holds, with what it last answered
+/// per account. Each call goes under the service's own key beside the token first, and once more under the token alone
+/// where the key is refused.
 pub struct Owners {
   account: Option<AccountClient>,
+  /// The same service called under the service's own key, where it has one.
+  keyed: Option<AccountClient>,
+  /// Whether a refusal of the service's key has been said.
+  said: AtomicBool,
   /// The projects the settings name, the objects a reader's reach is asked over.
   projects: Vec<String>,
   kept: Mutex<HashMap<i64, Answered>>,
@@ -135,9 +145,93 @@ impl Owners {
   pub fn new(settings: &Peer, projects: &[Project]) -> Result<Self, String> {
     Ok(Self {
       account: account(settings)?,
+      keyed: None,
+      said: AtomicBool::new(false),
       projects: projects.iter().map(|project| project.name.clone()).collect(),
       kept: Mutex::new(HashMap::new()),
     })
+  }
+
+  /// The same, calling under `key`, the service's own; none asks under the token alone.
+  #[must_use]
+  pub fn keyed(mut self, key: Option<&str>) -> Self {
+    self.keyed = key.zip(self.account.clone()).map(|(key, client)| client.with_caller_key(key));
+    self
+  }
+
+  /// Whether an account service is named at all.
+  pub fn named(&self) -> bool {
+    self.account.is_some()
+  }
+
+  // One call of the account service, under the service's key first where it has one.
+  async fn asked<T, F>(
+    &self,
+    account: &AccountClient,
+    call: impl Fn(AccountClient) -> F,
+  ) -> Result<T, ClientFailure>
+  where
+    F: Future<Output = Result<T, ClientFailure>>,
+  {
+    if let Some(keyed) = &self.keyed {
+      match call(keyed.clone()).await {
+        Err(ClientFailure::Answered {
+          status: 401 | 403, ..
+        }) => {
+          if !self.said.swap(true, Ordering::Relaxed) {
+            eprintln!(
+              "bmo-review: the account service refused a call under the service's key; asked under the token"
+            );
+          }
+        }
+        answered => return answered,
+      }
+    }
+
+    call(account.clone()).await
+  }
+
+  /// Whether the unit behind `key` holds `relation` on `object`, and for `person` also acts for them and they hold it,
+  /// as `POST /callers/check` answers. No account service holds nothing.
+  pub async fn caller_holds(
+    &self,
+    key: &str,
+    relation: &str,
+    object: &str,
+    person: Option<i64>,
+  ) -> Result<bool, Refused> {
+    let Some(account) = &self.account else {
+      return Ok(false);
+    };
+    let ask = CallerCheck {
+      key: key.to_owned(),
+      relation: relation.to_owned(),
+      object: object.to_owned(),
+      acting_for: person.map(|person| format!("user:{person}")),
+    };
+    let ask = &ask;
+
+    self
+      .asked(account, move |client| async move { client.check_caller(ask).await })
+      .await
+      .map(|answer| answer.holds)
+      .map_err(|failure| {
+        Refused::upstream(format!("the account service did not answer a caller check: {failure}"))
+      })
+  }
+
+  /// The service's whole list of relations put to the account service under its key: an error where it has no key,
+  /// else the account service's answer.
+  pub async fn declare(
+    &self,
+    relations: Vec<DesignedRelation>,
+  ) -> Result<Result<(), ClientFailure>, String> {
+    let keyed = self
+      .keyed
+      .as_ref()
+      .ok_or_else(|| "the service has no key to declare under".to_owned())?;
+
+    Ok(keyed.put_designed(&DesignedRelations { relations }).await)
   }
 
   /// The projects `reader` sees. An account is asked of the store's relation checks; a reader naming none, or any
@@ -154,12 +248,13 @@ impl Owners {
   /// Whether the account service says the platform's own subject views the event stream, which lets the console's
   /// own read hear every event. Where no account service is named, or it refuses or does not answer, it does not.
   pub async fn console_views_stream(&self) -> bool {
-    let Some(client) = &self.account else {
+    let Some(account) = &self.account else {
       return false;
     };
+    let relation = &stream_relation("viewer");
 
-    client
-      .check_relation(&stream_relation("viewer"))
+    self
+      .asked(account, move |client| async move { client.check_relation(relation).await })
       .await
       .is_ok_and(|answer| answer.allowed)
   }
@@ -168,11 +263,15 @@ impl Owners {
   /// `retry` until it is written; returns at once where no account service is named. A relation already written
   /// changes nothing.
   pub async fn own_stream(&self, retry: Duration) {
-    let Some(client) = &self.account else {
+    let Some(account) = &self.account else {
       return;
     };
+    let relation = &stream_relation("owner");
 
-    while let Err(why) = client.write_relation(&stream_relation("owner")).await {
+    while let Err(why) = self
+      .asked(account, move |client| async move { client.write_relation(relation).await })
+      .await
+    {
       eprintln!("bmo-review: the event stream's owner could not be written to the account service: {why}");
       tokio::time::sleep(retry).await;
     }
@@ -197,11 +296,15 @@ impl Owners {
     let asked = RelationChecks {
       checks: pairs.iter().map(|(_, relation)| relation.clone()).collect(),
     };
-    let answers = client.check_relations(&asked).await.map_err(|failure| {
-      Refused::upstream(format!(
-        "the account service could not be asked which projects the reader reaches: {failure}"
-      ))
-    })?;
+    let checks = &asked;
+    let answers = self
+      .asked(client, move |client| async move { client.check_relations(checks).await })
+      .await
+      .map_err(|failure| {
+        Refused::upstream(format!(
+          "the account service could not be asked which projects the reader reaches: {failure}"
+        ))
+      })?;
     let seen: BTreeSet<String> = pairs
       .into_iter()
       .zip(answers.allowed)

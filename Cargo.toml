@@ -21,6 +21,8 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+# The console face's keyed console, answered without blocking.
+async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # The road between units of one machine: the socket beside its own port, and the socket beside each
 # unit it calls.

@@ -44,6 +44,8 @@ type Called<T> = Result<T, ClientFailure>;
 pub struct ReviewClient {
   base: Url,
   token: String,
+  /// A bearer tried first, the token once more where it is refused.
+  first: Option<String>,
   http: reqwest::Client,
   acting_account: Option<i64>,
 }
@@ -62,6 +64,7 @@ impl ReviewClient {
     Ok(Self {
       base,
       token: token.to_owned(),
+      first: None,
       http,
       acting_account: None,
     })
@@ -71,6 +74,13 @@ impl ReviewClient {
   /// service reads for that account's reach alone. A client naming none reads within an empty reach.
   pub fn with_acting_account(mut self, account: i64) -> Self {
     self.acting_account = Some(account);
+
+    self
+  }
+
+  /// A client whose calls go under `bearer` first and once more under the token where the service refuses it.
+  pub fn with_first_bearer(mut self, bearer: impl Into<String>) -> Self {
+    self.first = Some(bearer.into());
 
     self
   }
@@ -87,11 +97,7 @@ impl ReviewClient {
   }
 
   fn request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
-    let mut request = self
-      .http
-      .request(method, self.address(segments))
-      .header(AUTHORIZATION, format!("Bearer {}", self.token))
-      .header(ACCEPT, "application/json");
+    let mut request = self.http.request(method, self.address(segments)).header(ACCEPT, "application/json");
 
     if let Some(account) = self.acting_account {
       request = request.header(ACTING_ACCOUNT, account.to_string());
@@ -100,9 +106,30 @@ impl ReviewClient {
     request
   }
 
+  // The call sent under the first bearer where there is one, and under the token where there is none or it is
+  // refused.
+  async fn sent(&self, request: RequestBuilder) -> Called<reqwest::Response> {
+    let send = |request: RequestBuilder, bearer: &str| {
+      let sent = request.header(AUTHORIZATION, format!("Bearer {bearer}")).send();
+
+      async { sent.await.map_err(|why| ClientFailure::Unreached(why.to_string())) }
+    };
+
+    if let Some(first) = &self.first
+      && let Some(again) = request.try_clone()
+    {
+      let answered = send(again, first).await?;
+      if !matches!(answered.status().as_u16(), 401 | 403) {
+        return Ok(answered);
+      }
+    }
+
+    send(request, &self.token).await
+  }
+
   // One call sent; its answer read as the route's shape.
-  async fn read<T: DeserializeOwned>(request: RequestBuilder) -> Called<T> {
-    let answered = request.send().await.map_err(|why| ClientFailure::Unreached(why.to_string()))?;
+  async fn read<T: DeserializeOwned>(&self, request: RequestBuilder) -> Called<T> {
+    let answered = self.sent(request).await?;
     let status = answered.status().as_u16();
     let body = answered.text().await.map_err(|why| ClientFailure::Unreadable(why.to_string()))?;
 
@@ -118,7 +145,7 @@ impl ReviewClient {
   }
 
   async fn get<T: DeserializeOwned>(&self, segments: &[&str], query: &impl Serialize) -> Called<T> {
-    Self::read(self.request(Method::GET, segments).query(query)).await
+    self.read(self.request(Method::GET, segments).query(query)).await
   }
 
   async fn send<T: DeserializeOwned>(
@@ -127,7 +154,7 @@ impl ReviewClient {
     segments: &[&str],
     body: &impl Serialize,
   ) -> Called<T> {
-    Self::read(self.request(method, segments).json(body)).await
+    self.read(self.request(method, segments).json(body)).await
   }
 
   /// `GET /health`.

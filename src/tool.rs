@@ -11,11 +11,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use receiver_client::ReceiverClient;
+use receiver_client::{ClientFailure, ReceiverClient};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::client::ReviewClient;
+use crate::designed;
 use crate::mcp::{self, ReviewTool};
 use crate::settings::{Peer, Settings};
 
@@ -87,7 +88,7 @@ fn failure(why: &str) -> Value {
 
 /// The account the session's holder acts as, resolved of the receiver: refused, in the sentence the caller reads,
 /// where the session names no holder, no receiver is named, or the receiver cannot be asked.
-async fn acting_account(receiver: &Peer, holder: &str) -> Result<i64, String> {
+async fn acting_account(receiver: &Peer, key: Option<&str>, holder: &str) -> Result<i64, String> {
   if holder.trim().is_empty() {
     return Err("the session names no one holding it, so the call has no one to act for".to_owned());
   }
@@ -99,9 +100,22 @@ async fn acting_account(receiver: &Peer, holder: &str) -> Result<i64, String> {
   let http = bmo_app_transport::apply(reqwest::Client::builder(), &receiver.address)
     .build()
     .map_err(|why| asked(why.to_string()))?;
-  let acting = ReceiverClient::new(&receiver.address, receiver.token.clone())
-    .map_err(asked)?
-    .with_http(http)
+  let client = |bearer: &str| {
+    ReceiverClient::new(&receiver.address, bearer)
+      .map(|client| client.with_http(http.clone()))
+      .map_err(asked)
+  };
+
+  if let Some(key) = key {
+    match client(key)?.acting_account(Some(holder)).await {
+      Err(ClientFailure::Answered {
+        status: 401 | 403, ..
+      }) => {}
+      answered => return answered.map(|acting| acting.account).map_err(|why| asked(why.to_string())),
+    }
+  }
+
+  let acting = client(&receiver.token)?
     .acting_account(Some(holder))
     .await
     .map_err(|why| asked(why.to_string()))?;
@@ -134,7 +148,10 @@ pub async fn answer(input: &str) -> Value {
     Err(why) => return failure(&why.to_string()),
   };
 
-  let account = match acting_account(&settings.receiver, &handed.session.holder_name).await {
+  // The tool host runs the tool as agency, whose key the call goes under first.
+  let key = designed::key_under(Path::new(data_root), "agency").ok();
+  let account = match acting_account(&settings.receiver, key.as_deref(), &handed.session.holder_name).await
+  {
     Ok(account) => account,
     Err(why) => return refusal(&why),
   };
@@ -145,6 +162,10 @@ pub async fn answer(input: &str) -> Value {
       Err(why) => return failure(&why.to_string()),
     };
   let client = client.with_acting_account(account);
+  let client = match key {
+    Some(key) => client.with_first_bearer(key),
+    None => client,
+  };
 
   match entry.call(client, handed.arguments.unwrap_or_else(|| json!({}))).await {
     Ok(answered) => json!({

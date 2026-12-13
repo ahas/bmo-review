@@ -72,7 +72,7 @@ impl Route for FileItem {
       labels: labels_of(&review),
       ..NewItem::default()
     };
-    let created = standing.job.create_item(&item).await.map_err(|failure| refused(&failure))?;
+    let created = standing.create_item(&item).await.map_err(|failure| refused(&failure))?;
     let mut writing = standing.events.write().await;
     let mut transaction = records::begin(standing.store.pool()).await?;
     let filing = records::write_filing(&mut transaction, review.id, created.id, now_ms()).await?;

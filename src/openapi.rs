@@ -22,11 +22,11 @@ const DESCRIPTION: &str = "Code review over git checkouts: projects named as the
   through its client. Who wrote a review or a comment is an opaque authorName. Bodies are JSON with camelCase \
   keys; times are integers of epoch milliseconds. A list is a page, `after` being the cursor each route states. \
   A revision is seven to sixty-four hex characters, HEAD where absent. A file's path stands as the rest of the \
-  path. Every failure is answered in the error shape with its status. Every route takes the service token, \
-  which reaches no project by itself: a call reads within the reach of the account its Acting-Account header \
+  path. Every failure is answered in the error shape with its status. Every route takes the service token or a \
+  unit's own key, neither of which reaches a project by itself: a call reads within the reach of the account its Acting-Account header \
   names; \
   where a console face stands, every route is answered again under `/screen`, the console's prefix, to the \
-  console credential alone and guarded as bmo-ui's console plugin contract states, a reader there reading only \
+  console's credential or key and guarded as bmo-ui's console plugin contract states, a reader there reading only \
   the projects the account service's relation checks grant their account, and the console face's \
   manifest and files are stated under the `console` tag. The \
   harness plugin's tools, each a thin call of one route, are stated under `x-tools`.";
@@ -34,12 +34,17 @@ const DESCRIPTION: &str = "Code review over git checkouts: projects named as the
 /// Each code a route can answer, its status and what it means.
 const CODES: &[(&str, u16, &str)] = &[
   ("bad-request", 400, "the body, the query or the path is not the shape the route takes"),
-  ("unauthorized", 401, "the bearer token is missing or wrong"),
+  (
+    "unauthorized",
+    401,
+    "the bearer is missing, or is neither the route's token nor taken as a unit's key",
+  ),
   (
     "forbidden",
     403,
-    "under /screen, or for the console bundle's module and stylesheet, the console's call names no role that \
-     opens the screen, or the console's own read of the events is not granted by the account service",
+    "a unit's key does not hold what the call needs; under /screen, or for the console bundle's module and \
+     stylesheet, the console's call names no role that opens the screen; or the console's own read of the events \
+     is not granted by the account service",
   ),
   ("no-route", 404, "no route answers the method and path"),
   (
@@ -72,7 +77,8 @@ const CODES: &[(&str, u16, &str)] = &[
   (
     "upstream-failed",
     502,
-    "the job service could not be reached or failed, or, for a call naming an account, the account service",
+    "the job service could not be reached or failed, or, for a call naming an account or under a unit's key, \
+     the account service",
   ),
 ];
 
@@ -94,13 +100,14 @@ pub struct Stated {
 
 impl Stated {
   fn operation(self) -> Value {
-    let mut codes = vec!["unauthorized"];
+    let mut codes = vec!["unauthorized", "forbidden", "upstream-failed"];
 
     if !self.parameters.is_empty() || self.body.is_some() {
       codes.push("bad-request");
     }
 
-    codes.extend(self.codes);
+    let own: Vec<&str> = self.codes.into_iter().filter(|code| !codes.contains(code)).collect();
+    codes.extend(own);
     codes.push("failed");
 
     let mut responses = Map::new();
@@ -267,8 +274,9 @@ pub fn openapi() -> Value {
         "bearer": {
           "type": "http",
           "scheme": "bearer",
-          "description": "The service token, from the caller's own configuration; under /screen and on the console \
-            face's routes, the console's credential alone.",
+          "description": "The service token, from the caller's own configuration, or a unit's own key, judged by the \
+            relations the account service holds (docs/api.md, 「Who calls」); under /screen the console's credential \
+            or the console's key, and on the console face's manifest and files those two alone.",
         },
       },
     },

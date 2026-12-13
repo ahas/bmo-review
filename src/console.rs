@@ -3,13 +3,18 @@
 //! guarded by the console's credential.
 
 use std::path::Path;
+use std::sync::Arc;
 
+use async_trait::async_trait;
 use bmo_console_face::{
-  BundleFolder, CONSOLE_FILES_PREFIX, CONSOLE_MANIFEST_ROUTE, ConsoleFace, ConsoleFaceError,
+  BundleFolder, CONSOLE_FILES_PREFIX, CONSOLE_MANIFEST_ROUTE, Call, Console, ConsoleCredential,
+  ConsoleFace, ConsoleFaceError,
 };
 use serde_json::{Value, json};
 
+use crate::designed;
 use crate::openapi::Stated;
+use crate::owners::Owners;
 use crate::settings::Settings;
 
 /// The manifest fields the review decides, as bmo-ui's console plugin contract names them.
@@ -20,9 +25,38 @@ const MODULE_FILE: &str = "review.js";
 const STYLESHEET_FILE: &str = "review.css";
 const WORDS_FILE: &str = "words.json";
 
-/// The face over the bundle built into `folder`, guarded by `credential`, or why it cannot be served.
-pub fn face(folder: &Path, credential: &str) -> Result<ConsoleFace, ConsoleFaceError> {
+/// The console calling under a key of its own: the unit whose key holds `editor` on the console's standing.
+struct KeyedConsole {
+  owners: Arc<Owners>,
+  /// The service's own token, which is no unit's key and is never asked about.
+  service_token: String,
+}
+
+#[async_trait]
+impl Console for KeyedConsole {
+  async fn admits(&self, key: &str, _call: &Call<'_>) -> bool {
+    key != self.service_token
+      && designed::require(&self.owners, key, designed::EDITOR, designed::CONSOLE, None)
+        .await
+        .is_ok()
+  }
+}
+
+/// The face over the bundle built into `folder`, guarded by the console credential and, where an account service is
+/// named to answer for it, the console's key; or why it cannot be served.
+pub fn face(
+  folder: &Path,
+  settings: &Settings,
+  owners: &Arc<Owners>,
+) -> Result<ConsoleFace, ConsoleFaceError> {
   let bundle = BundleFolder::new(folder, MODULE_FILE, WORDS_FILE).with_stylesheet(STYLESHEET_FILE);
+  let mut credential = ConsoleCredential::new(&settings.console.token);
+  if owners.named() {
+    credential = credential.with_console(Arc::new(KeyedConsole {
+      owners: Arc::clone(owners),
+      service_token: settings.server.token.clone(),
+    }));
+  }
 
   ConsoleFace::new(DECLARATION, &bundle, credential)
 }
@@ -48,7 +82,7 @@ pub fn stated() -> Vec<(String, Stated)> {
       Stated {
         id: "readConsoleManifest",
         tag: "console",
-        summary: "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone.",
+        summary: "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or key.",
         parameters: Vec::new(),
         body: None,
         answer: (200, json!({ "application/json": { "schema": { "type": "object" } } })),
@@ -61,7 +95,7 @@ pub fn stated() -> Vec<(String, Stated)> {
         id: "readConsoleFile",
         tag: "console",
         summary: "A file of the console bundle at the path the manifest names: the words to the console's credential \
-          alone, the module, the stylesheet and every other file to it with the manifest's role.",
+          or key, the module, the stylesheet and every other file to it with the manifest's role.",
         parameters: vec![file],
         body: None,
         answer: (200, json!({ "*/*": { "schema": { "type": "string" } } })),

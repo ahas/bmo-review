@@ -3,7 +3,7 @@
   "info": {
     "title": "bmo-review",
     "version": "0.0.0",
-    "description": "Code review over git checkouts: projects named as the settings name them, their trees, files and commits at a revision, each commit's diff, content and definition searches, reviews of a revision with their comments on its lines, files and folders, and items a review files into the job service through its client. Who wrote a review or a comment is an opaque authorName. Bodies are JSON with camelCase keys; times are integers of epoch milliseconds. A list is a page, `after` being the cursor each route states. A revision is seven to sixty-four hex characters, HEAD where absent. A file's path stands as the rest of the path. Every failure is answered in the error shape with its status. Every route takes the service token, which reaches no project by itself: a call reads within the reach of the account its Acting-Account header names; where a console face stands, every route is answered again under `/screen`, the console's prefix, to the console credential alone and guarded as bmo-ui's console plugin contract states, a reader there reading only the projects the account service's relation checks grant their account, and the console face's manifest and files are stated under the `console` tag. The harness plugin's tools, each a thin call of one route, are stated under `x-tools`."
+    "description": "Code review over git checkouts: projects named as the settings name them, their trees, files and commits at a revision, each commit's diff, content and definition searches, reviews of a revision with their comments on its lines, files and folders, and items a review files into the job service through its client. Who wrote a review or a comment is an opaque authorName. Bodies are JSON with camelCase keys; times are integers of epoch milliseconds. A list is a page, `after` being the cursor each route states. A revision is seven to sixty-four hex characters, HEAD where absent. A file's path stands as the rest of the path. Every failure is answered in the error shape with its status. Every route takes the service token or a unit's own key, neither of which reaches a project by itself: a call reads within the reach of the account its Acting-Account header names; where a console face stands, every route is answered again under `/screen`, the console's prefix, to the console's credential or key and guarded as bmo-ui's console plugin contract states, a reader there reading only the projects the account service's relation checks grant their account, and the console face's manifest and files are stated under the `console` tag. The harness plugin's tools, each a thin call of one route, are stated under `x-tools`."
   },
   "servers": [
     {
@@ -74,6 +74,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "gone",
           "failed"
@@ -162,6 +164,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "failed"
         ]
       }
@@ -190,6 +194,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "failed"
         ],
@@ -249,6 +255,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -358,6 +366,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -409,6 +419,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -521,6 +533,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -585,6 +599,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -683,6 +699,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "unreadable-checkout",
@@ -779,6 +797,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "failed"
         ],
@@ -880,6 +900,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "unknown-project",
           "unknown-revision",
@@ -922,6 +944,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "failed"
@@ -962,6 +986,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "conflict",
@@ -1015,6 +1041,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "failed"
@@ -1084,12 +1112,13 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "no-such-place",
           "unknown-project",
           "unreadable-checkout",
-          "upstream-failed",
           "failed"
         ],
         "parameters": [
@@ -1140,10 +1169,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "bad-request",
           "not-found",
           "filing-refused",
-          "upstream-failed",
           "failed"
         ],
         "parameters": [
@@ -1176,10 +1206,10 @@
         "tags": [
           "console"
         ],
-        "summary": "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone.",
+        "summary": "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or key.",
         "responses": {
           "200": {
-            "description": "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone.",
+            "description": "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential or key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1194,6 +1224,8 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
+          "upstream-failed",
           "failed"
         ]
       }
@@ -1204,10 +1236,10 @@
         "tags": [
           "console"
         ],
-        "summary": "A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's role.",
+        "summary": "A file of the console bundle at the path the manifest names: the words to the console's credential or key, the module, the stylesheet and every other file to it with the manifest's role.",
         "responses": {
           "200": {
-            "description": "A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's role.",
+            "description": "A file of the console bundle at the path the manifest names: the words to the console's credential or key, the module, the stylesheet and every other file to it with the manifest's role.",
             "content": {
               "*/*": {
                 "schema": {
@@ -1222,8 +1254,9 @@
         },
         "x-codes": [
           "unauthorized",
-          "bad-request",
           "forbidden",
+          "upstream-failed",
+          "bad-request",
           "not-found",
           "failed"
         ],
@@ -2054,7 +2087,7 @@
     },
     "responses": {
       "Error": {
-        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): under /screen, or for the console bundle's module and stylesheet, the console's call names no role that opens the screen, or the console's own read of the events is not granted by the account service\n- `no-route` (404): no route answers the method and path\n- `not-found` (404): nothing stands at the project, the revision, the path, the review or the console bundle's file the request names, or the caller does not see its project\n- `conflict` (409): the review's states do not allow the change\n- `gone` (410): the events since the number asked for are no longer kept\n- `unreadable-checkout` (422): the project's checkout is missing, in no git repository or without commits\n- `unknown-project` (422): a review names a project the settings do not name\n- `unknown-revision` (422): a review names a revision that resolves to no commit of the project\n- `no-such-place` (422): a comment's place is no file or folder of the revision, or its lines lie off the file\n- `not-a-name` (422): the definition search does not take the word\n- `filing-refused` (422): the job service refused the item\n- `failed` (500): the service failed\n- `upstream-failed` (502): the job service could not be reached or failed, or, for a call naming an account, the account service",
+        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or the path is not the shape the route takes\n- `unauthorized` (401): the bearer is missing, or is neither the route's token nor taken as a unit's key\n- `forbidden` (403): a unit's key does not hold what the call needs; under /screen, or for the console bundle's module and stylesheet, the console's call names no role that opens the screen; or the console's own read of the events is not granted by the account service\n- `no-route` (404): no route answers the method and path\n- `not-found` (404): nothing stands at the project, the revision, the path, the review or the console bundle's file the request names, or the caller does not see its project\n- `conflict` (409): the review's states do not allow the change\n- `gone` (410): the events since the number asked for are no longer kept\n- `unreadable-checkout` (422): the project's checkout is missing, in no git repository or without commits\n- `unknown-project` (422): a review names a project the settings do not name\n- `unknown-revision` (422): a review names a revision that resolves to no commit of the project\n- `no-such-place` (422): a comment's place is no file or folder of the revision, or its lines lie off the file\n- `not-a-name` (422): the definition search does not take the word\n- `filing-refused` (422): the job service refused the item\n- `failed` (500): the service failed\n- `upstream-failed` (502): the job service could not be reached or failed, or, for a call naming an account or under a unit's key, the account service",
         "content": {
           "application/json": {
             "schema": {
@@ -2068,7 +2101,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The service token, from the caller's own configuration; under /screen and on the console face's routes, the console's credential alone."
+        "description": "The service token, from the caller's own configuration, or a unit's own key, judged by the relations the account service holds (docs/api.md, 「Who calls」); under /screen the console's credential or the console's key, and on the console face's manifest and files those two alone."
       }
     }
   },
