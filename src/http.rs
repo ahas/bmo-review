@@ -427,7 +427,7 @@ fn bearer(request: &Request) -> Option<String> {
 }
 
 fn unauthorized() -> Response {
-  Refused::new(StatusCode::UNAUTHORIZED, "unauthorized", "a missing or wrong token").into_response()
+  Refused::new(StatusCode::UNAUTHORIZED, "unauthorized", "a missing or wrong bearer").into_response()
 }
 
 fn header_word<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
