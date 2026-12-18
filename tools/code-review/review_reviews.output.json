@@ -6,26 +6,6 @@
   ],
   "type": "object",
   "$defs": {
-    "ReviewState": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "open",
-          "description": "Just opened, or its last comment is its author's."
-        },
-        {
-          "type": "string",
-          "const": "answered",
-          "description": "Its last comment is someone else's."
-        },
-        {
-          "type": "string",
-          "const": "closed",
-          "description": "Closed."
-        }
-      ],
-      "description": "Where a review stands in its life (`docs/code-review.md`, 「Its states」)."
-    },
     "ReviewPage": {
       "type": "object",
       "properties": {
@@ -105,6 +85,26 @@
         "changedAt"
       ],
       "description": "One review."
+    },
+    "ReviewState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Just opened, or its last comment is its author's."
+        },
+        {
+          "type": "string",
+          "const": "answered",
+          "description": "Its last comment is someone else's."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "Closed."
+        }
+      ],
+      "description": "Where a review stands in its life (`docs/code-review.md`, 「Its states」)."
     }
   }
 }

@@ -92,14 +92,16 @@ impl ReviewTool {
     self.hosted
   }
 
-  /// The tool's input and output, each a schema standing on its own with its definitions inside.
+  /// The tool's input and output, each a schema standing on its own with only the definitions it refers to.
   pub fn schemas(&self) -> (JsonObject, JsonObject) {
-    let mut generator = generator("/$defs");
-    let input = self.input(&mut generator);
-    let output = self.output(&mut generator);
-    let definitions = generator.take_definitions(true);
+    let mut input_generator = generator("/$defs");
+    let input = self.input(&mut input_generator);
+    let input_definitions = input_generator.take_definitions(true);
+    let mut output_generator = generator("/$defs");
+    let output = self.output(&mut output_generator);
+    let output_definitions = output_generator.take_definitions(true);
 
-    (standing_alone(input, &definitions), standing_alone(output, &definitions))
+    (standing_alone(input, &input_definitions), standing_alone(output, &output_definitions))
   }
 
   /// The tool kept to the harness plugin, never an entry of the hosted tool.

@@ -364,3 +364,55 @@ async fn the_filing_is_no_entry_of_the_hosted_tool() {
     "nothing is resolved for an entry not there"
   );
 }
+
+#[test]
+fn every_schema_carries_exactly_the_definitions_it_uses() {
+  for tool in bmo_review::mcp::tools() {
+    let (input, output) = tool.schemas();
+
+    assert_only_used_definitions(&Value::Object(input), &format!("{} input", tool.name));
+    assert_only_used_definitions(&Value::Object(output), &format!("{} output", tool.name));
+  }
+}
+
+/// Fails unless the schema's `$defs` are exactly the ones its body refers to, directly or through each other.
+fn assert_only_used_definitions(schema: &Value, what: &str) {
+  let empty = serde_json::Map::new();
+  let definitions = schema["$defs"].as_object().unwrap_or(&empty);
+  let mut body = schema.clone();
+  body.as_object_mut().unwrap().remove("$defs");
+  let mut reached: Vec<String> = Vec::new();
+  let mut pending = vec![body];
+  while let Some(value) = pending.pop() {
+    let mut found = Vec::new();
+    collect_references(&value, &mut found);
+    for reference in found {
+      let name = reference
+        .strip_prefix("#/$defs/")
+        .unwrap_or_else(|| panic!("{what}: {reference} is not a definition of the schema"));
+      let definition =
+        definitions.get(name).unwrap_or_else(|| panic!("{what}: {name} is referred to but not defined"));
+      if !reached.iter().any(|known| known == name) {
+        reached.push(name.to_owned());
+        pending.push(definition.clone());
+      }
+    }
+  }
+  let mut defined: Vec<&String> = definitions.keys().collect();
+  defined.sort();
+  reached.sort();
+  assert_eq!(defined, reached.iter().collect::<Vec<_>>(), "{what}: its definitions are not exactly the ones it uses");
+}
+
+fn collect_references(value: &Value, found: &mut Vec<String>) {
+  match value {
+    Value::Object(object) => {
+      if let Some(Value::String(reference)) = object.get("$ref") {
+        found.push(reference.clone());
+      }
+      object.values().for_each(|value| collect_references(value, found));
+    }
+    Value::Array(values) => values.iter().for_each(|value| collect_references(value, found)),
+    _ => {}
+  }
+}
