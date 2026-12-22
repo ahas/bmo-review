@@ -7,13 +7,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::definitions::{self, Definition};
+use super::definitions;
 use super::git::{OUTPUT_CAP, Run, git};
 use super::projects::unreadable;
 use super::secrets::{is_secret_folder, is_secret_path};
 use crate::http::Refused;
 use crate::settings::Limits;
-use crate::wire::{Commit, EntryKind, FileSource, Match, ProjectState, TreeEntry};
+use crate::wire::{Commit, Definition, EntryKind, FileSource, Match, ProjectState, TreeEntry};
 
 // The longest path a request may name, in UTF-16 units.
 const PATH_MOST: usize = 1024;
@@ -604,6 +604,7 @@ pub async fn find_definitions(
     {
       *already += 1;
       items.push(Definition {
+        name: name.to_owned(),
         path: found_line.path,
         line: found_line.line,
         text: found_line.text,

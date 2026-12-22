@@ -76,7 +76,7 @@ impl Route for FileItem {
     let mut writing = standing.events.write().await;
     let mut transaction = records::begin(standing.store.pool()).await?;
     let filing = records::write_filing(&mut transaction, review.id, created.id, now_ms()).await?;
-    let changed = records::review_in(&mut transaction, review.id)
+    let changed = records::review(&mut *transaction, review.id)
       .await?
       .ok_or_else(|| Refused::failed("the review just filed from is gone"))?;
 

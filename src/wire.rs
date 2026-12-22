@@ -33,6 +33,17 @@ pub struct Page<T> {
   pub more: bool,
 }
 
+impl<T> Page<T> {
+  /// The first `limit` of `items`, which were read to one past it so that more standing shows.
+  pub fn first(mut items: Vec<T>, limit: usize) -> Self {
+    let more = items.len() > limit;
+
+    items.truncate(limit);
+
+    Self { items, more }
+  }
+}
+
 /// One event of the service.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Event {

@@ -1,7 +1,7 @@
 //! The reviews, their comments and the items filed from them as this service's store keeps them
 //! (`docs/code-review.md`, 「Reviews」, 「Comments」, 「Filing an item」).
 
-use sqlx::{FromRow, Sqlite, SqlitePool, Transaction};
+use sqlx::{FromRow, Sqlite, SqliteExecutor, SqlitePool, Transaction};
 
 use crate::http::Refused;
 use crate::owners::Seen;
@@ -93,25 +93,11 @@ impl CommentRow {
   }
 }
 
-/// One review, where it stands.
-pub async fn review(pool: &SqlitePool, id: i64) -> Result<Option<Review>, Refused> {
+/// One review, where it stands, read off the store or inside a write.
+pub async fn review(executor: impl SqliteExecutor<'_>, id: i64) -> Result<Option<Review>, Refused> {
   let row: Option<ReviewRow> = sqlx::query_as(&format!("{REVIEW} WHERE r.id = ?"))
     .bind(id)
-    .fetch_optional(pool)
-    .await
-    .map_err(failed)?;
-
-  row.map(ReviewRow::review).transpose()
-}
-
-/// One review inside a write, where it stands.
-pub async fn review_in(
-  transaction: &mut Transaction<'static, Sqlite>,
-  id: i64,
-) -> Result<Option<Review>, Refused> {
-  let row: Option<ReviewRow> = sqlx::query_as(&format!("{REVIEW} WHERE r.id = ?"))
-    .bind(id)
-    .fetch_optional(&mut **transaction)
+    .fetch_optional(executor)
     .await
     .map_err(failed)?;
 

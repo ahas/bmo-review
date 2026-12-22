@@ -111,17 +111,13 @@ impl Route for Tree {
       .await
       .ok_or_else(|| Refused::failed(format!("the tree of revision {revision} could not be read")))?;
     let under = if folder.is_empty() { String::new() } else { format!("{folder}/") };
-    let mut items: Vec<_> = entries
+    let items: Vec<_> = entries
       .into_iter()
       .filter(|entry| entry.path.starts_with(&under))
       .filter(|entry| query.after.as_ref().is_none_or(|after| entry.path > *after))
       .take(limit + 1)
       .collect();
-    let more = items.len() > limit;
-
-    items.truncate(limit);
-
-    Ok(answer(StatusCode::OK, &Page { items, more }))
+    Ok(answer(StatusCode::OK, &Page::first(items, limit)))
   }
 
   fn stated(&self, generator: &mut SchemaGenerator) -> Stated {
@@ -329,21 +325,6 @@ impl Route for Definitions {
       &call.standing().settings.limits,
     )
     .await?;
-    let found = Found {
-      items: found
-        .items
-        .into_iter()
-        .map(|place| Definition {
-          name: name.clone(),
-          path: place.path,
-          line: place.line,
-          text: place.text,
-          kind: place.kind,
-        })
-        .collect(),
-      cut: found.cut,
-    };
-
     Ok(answer(StatusCode::OK, &search_page(found, query.after, query.limit)?))
   }
 

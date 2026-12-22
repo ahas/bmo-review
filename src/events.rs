@@ -302,12 +302,9 @@ impl Route for EventStream {
 
     if call.accepts_json() {
       let limit = page_size(query.limit, PAGE, MOST_PAGE)?;
-      let mut items = events.since(after, &narrowing, Some(limit)).await?;
-      let more = items.len() > limit;
+      let items = events.since(after, &narrowing, Some(limit)).await?;
 
-      items.truncate(limit);
-
-      return Ok(answer(StatusCode::OK, &Page { items, more }));
+      return Ok(answer(StatusCode::OK, &Page::first(items, limit)));
     }
 
     // The live channel is heard before the window is read, so nothing published between the two is lost.

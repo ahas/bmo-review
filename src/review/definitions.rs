@@ -17,6 +17,8 @@ use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::wire::Definition;
+
 /// The language families a definition is looked for in. A file of any other kind declares nothing here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -419,15 +421,6 @@ pub fn definition_kind(path: &str, text: &str, name: &str) -> Option<Kind> {
       .filter(|shape| shape.is_match(text))
       .map(|_| form.kind)
   })
-}
-
-/// One place a name is declared.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Definition {
-  pub path: String,
-  pub line: u64,
-  pub text: String,
-  pub kind: Kind,
 }
 
 /// How near two paths stand: the folders they share from the root down.

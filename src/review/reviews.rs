@@ -54,12 +54,8 @@ impl Route for Reviews {
     let query: ReviewQuery = call.query()?;
     let limit = page_size(query.limit, PAGE, MOST_PAGE)?;
     let seen = call.seen().await?;
-    let mut items = records::reviews(call.standing().store.pool(), &query, &seen, limit).await?;
-    let more = items.len() > limit;
-
-    items.truncate(limit);
-
-    Ok(answer(StatusCode::OK, &Page { items, more }))
+    let items = records::reviews(call.standing().store.pool(), &query, &seen, limit).await?;
+    Ok(answer(StatusCode::OK, &Page::first(items, limit)))
   }
 
   fn stated(&self, generator: &mut SchemaGenerator) -> Stated {
@@ -113,7 +109,7 @@ impl Route for OpenReview {
       now_ms(),
     )
     .await?;
-    let review = records::review_in(&mut transaction, id)
+    let review = records::review(&mut *transaction, id)
       .await?
       .ok_or_else(|| Refused::failed("the review just opened is gone"))?;
 
@@ -205,7 +201,7 @@ impl Route for ChangeReview {
     let standing = call.standing();
     let mut writing = standing.events.write().await;
     let mut transaction = records::begin(standing.store.pool()).await?;
-    let review = records::review_in(&mut transaction, id)
+    let review = records::review(&mut *transaction, id)
       .await?
       .ok_or_else(|| Refused::not_found(format!("no review has id {id}")))?;
     let last = records::last_commenter(&mut transaction, id).await?;
@@ -213,7 +209,7 @@ impl Route for ChangeReview {
 
     records::set_state(&mut transaction, id, state, now_ms()).await?;
 
-    let review = records::review_in(&mut transaction, id)
+    let review = records::review(&mut *transaction, id)
       .await?
       .ok_or_else(|| Refused::failed("the review just changed is gone"))?;
 
@@ -250,12 +246,8 @@ impl Route for Comments {
     let query: CommentQuery = call.query()?;
     let limit = page_size(query.limit, PAGE, MOST_PAGE)?;
     let review = review_of(&mut call).await?;
-    let mut items = records::comments(call.standing().store.pool(), review.id, &query, limit).await?;
-    let more = items.len() > limit;
-
-    items.truncate(limit);
-
-    Ok(answer(StatusCode::OK, &Page { items, more }))
+    let items = records::comments(call.standing().store.pool(), review.id, &query, limit).await?;
+    Ok(answer(StatusCode::OK, &Page::first(items, limit)))
   }
 
   fn stated(&self, generator: &mut SchemaGenerator) -> Stated {
@@ -385,7 +377,7 @@ impl Route for WriteComment {
     let at = now_ms();
     let mut writing = standing.events.write().await;
     let mut transaction = records::begin(standing.store.pool()).await?;
-    let review = records::review_in(&mut transaction, review.id)
+    let review = records::review(&mut *transaction, review.id)
       .await?
       .ok_or_else(|| Refused::not_found(format!("no review has id {}", review.id)))?;
     let comment = records::write_comment(
@@ -409,7 +401,7 @@ impl Route for WriteComment {
 
     records::set_state(&mut transaction, review.id, state, at).await?;
 
-    let changed = records::review_in(&mut transaction, review.id)
+    let changed = records::review(&mut *transaction, review.id)
       .await?
       .ok_or_else(|| Refused::failed("the review just commented on is gone"))?;
 
