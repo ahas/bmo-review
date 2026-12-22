@@ -566,9 +566,8 @@ async fn no_route(request: Request) -> Response {
 
 /// The router answering every registered route behind the service token or a key, and, where a console face stands,
 /// its routes and every registered route again under the console's prefix, behind the console's credential or key
-/// and the
-/// face's guard of the screen's role, each call there marked with the reader the console names; or what is wrong
-/// with the routes linked in.
+/// and the face's guard of the screen's role, each call there marked with the reader the console names; or what is
+/// wrong with the routes linked in.
 pub fn router(standing: Standing) -> Result<Router, Vec<String>> {
   let faults = route_faults();
 

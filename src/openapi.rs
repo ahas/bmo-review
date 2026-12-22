@@ -24,12 +24,11 @@ const DESCRIPTION: &str = "Code review over git checkouts: projects named as the
   A revision is seven to sixty-four hex characters, HEAD where absent. A file's path stands as the rest of the \
   path. Every failure is answered in the error shape with its status. Every route takes the service token or a \
   unit's own key, neither of which reaches a project by itself: a call reads within the reach of the account its Acting-Account header \
-  names; \
-  where a console face stands, every route is answered again under `/screen`, the console's prefix, to the \
+  names; where a console face stands, every route is answered again under `/screen`, the console's prefix, to the \
   console's credential or key and guarded as bmo-ui's console plugin contract states, a reader there reading only \
   the projects the account service's relation checks grant their account, and the console face's \
-  manifest and files are stated under the `console` tag. The \
-  harness plugin's tools, each a thin call of one route, are stated under `x-tools`.";
+  manifest and files are stated under the `console` tag. The harness plugin's tools, each a thin call of one \
+  route, are stated under `x-tools`.";
 
 /// Each code a route can answer, its status and what it means.
 const CODES: &[(&str, u16, &str)] = &[
@@ -258,7 +257,7 @@ pub fn openapi() -> Value {
     "security": [{ "bearer": [] }],
     "x-layer": "upstream",
     "x-stage": 3,
-    "x-calls": ["job"],
+    "x-calls": ["job", "web", "receiver"],
     "x-harness": { "plugin": PLUGIN, "mcp": MCP, "entry": ENTRY },
     "tags": tags,
     "paths": paths,

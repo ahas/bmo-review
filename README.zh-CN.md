@@ -12,21 +12,13 @@
 
 ## 测试
 
-个人数据规则(`PERSONAL-DATA.md`)由测试台的 `personal-data` 检查来保证。仓库包含以下测试：`tests/import.rs`
-中的导入测试；`tests/screen.rs` 中的控制台入口测试，它按照客户端 vendor 中 bmo-ui 发行版的读取方式，通过 bmo-chat
-的 `bmo-console-face`(使用机器上的 Bun)读取服务提供的清单，并确认服务的每条路由接受哪种凭据；`tests/owners.rs` 中的控制台读者测试，它借助替身账户服务确认读者只读到账户服务的
-关系检查为其账户允许的项目、全部允许时读到全部、账户服务不应答时什么也读不到；以及
-`tests/choices.rs` 中的界面选择检查，它确认界面中所有从列表里选择的值都使用 bmo-ui 唯一的 select 组件。控制台包
-带有两个浏览器测试。`client/tests/browser/composer-frame.test.ts` 在服务的替身之上，通过开发宿主
-`client/dev-app/` 打开界面，并在两种配色方案下直接从页面上读取并确认：撰写评论的输入框在宽度 1280 的代码之间、
-以及宽度 360 和 1280 的模态框中都只有一个边框；模态框在丢弃已写内容前会先询问，没有内容时立即关闭；在手机弹出键盘
-那样矮的屏幕上，模态框的底部仍留在屏幕内(`docs/screen.md`，「Reviewing」)。`client/tests/browser/list-reads.test.ts`
-让同一个界面在它的列表读取如何结束这件事上接受检验：读者能看见的项目一个也没有时，那里以一行说明收尾；读不到时，
-原因和刷新按钮立在那里；按下该按钮便重新读取列表，落在原处的答案代替加载显示立着(`docs/screen.md`，「Loading」、
-「The explorer」)。测试台按客户端清单的声明在其浏览器通道中运行这两个测试，包的类型检查通过
-`client/tests/tsconfig.json` 读取其类型。其余的行为测试暂缓：等最小服务集在新仓库
-上运转起来后再在这里编写和运行，旧行为需要满足的内容列在 `docs/inventory.md` 中。在此之前，构建检查为
-`cargo check --all-targets` 和包的类型检查。
+个人数据规则(`PERSONAL-DATA.md`)由测试台的 `personal-data` 检查来保证。
+
+- `tests/` 保证每条路由接受的凭据、读者可读的范围、存储的记录以及对其他服务的调用。
+- `client/tests/browser/` 保证界面不会未经询问就丢弃已写内容，并且列表可以重新读取。
+- `client/tests/words/` 保证所有语言包的键和占位符一致。
+
+浏览器测试在开发宿主 `client/dev-app/` 中打开界面，缺少 `BMO_DEV_REVIEW_ADDRESS` 和 `BMO_DEV_REVIEW_TOKEN` 时该宿主不会启动。
 
 ## 目录结构
 
@@ -40,7 +32,7 @@
 | `client/` | 控制台包：代码审查界面、自带的英语、韩语、日语和简体中文语言包、`bundle/` 下的构建、`dev-app/` 下的开发宿主以及浏览器测试，是一个独立项目 |
 | `deploy/` | 服务的用户单元 |
 | `docs/` | 描述服务行为的规范文档，以及 OpenAPI 文档 |
-| `tests/` | 导入测试、控制台入口测试和界面选择检查 |
+| `tests/` | 服务的测试 |
 
 根目录下有 Cargo 清单、`LICENSE`、`testbed.toml`、`install.toml`、`rustfmt.toml`、`CLAUDE.md`、
 `PERSONAL-DATA.md`、`korean-ledger.json`、`settings.toml`，以及部署时提供的本地设置示例
@@ -63,7 +55,6 @@ bmo-chat 的 `bmo-console-face` 提供该包(`docs/api.md`，「The console face
 | `docs/screen.md` | 控制台界面的形态 |
 | `docs/api.md` | 路由及其响应和代码、事件、对其他单元的调用、客户端、harness 插件、控制台入口和设置 |
 | `docs/openapi.json` | 由服务的类型生成的 OpenAPI 3.1 文档，涵盖同样的路由、请求体和工具 |
-| `docs/inventory.md` | 本仓库从旧仓库中接收的内容，以及每组的数量和来源 |
 | `PERSONAL-DATA.md` | 本仓库中绝不允许出现的内容(个人的姓名、地址、路径、设备或网络信息，房间成员或公司的信息，真实对话中的任何一句)，以及保证这一点的检查 |
 
 ## 版本

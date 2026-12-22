@@ -19,7 +19,9 @@
   "x-layer": "upstream",
   "x-stage": 3,
   "x-calls": [
-    "job"
+    "job",
+    "web",
+    "receiver"
   ],
   "x-harness": {
     "plugin": "bmo-review",

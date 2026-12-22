@@ -64,10 +64,8 @@ These hold every bmo repository, and every change here (archive document #301, i
   is named after its parent.
 - The console bundle stands in `client/`, a project of its own; the harness plugin's skill in `plugin/`.
 - Tests live in `tests/`, one test target, `tests/main.rs`, each file of tests a module of it (bmo-chat's
-  `docs/conventions.md`, 「Rust builds」); no test module stands in `src/`. The repository carries the
-  import's test, the console face's test and the screen's select check there. The console bundle's browser tests
-  stand in `client/tests/browser/`, declared in the client's manifest, over its dev host `client/dev-app/`; the
-  other behaviour tests are deferred for now (README.md).
+  `docs/conventions.md`, 「Rust builds」); no test module stands in `src/`. The console bundle's browser tests stand
+  in `client/tests/browser/`, declared in the client's manifest, over its dev host `client/dev-app/`.
 
 ## The stages of a change
 
@@ -76,7 +74,6 @@ These hold every bmo repository, and every change here (archive document #301, i
 2. **Review:** read the whole diff against the document governing it, then `cargo fmt --all --check`
    and `cargo clippy --all-targets -- -D warnings`.
 3. **Verification:** the tests touched, then the whole suite once, output written to a file and the
-   file read. The behaviour tests are deferred, so the suite holds the import's test,
-   the console face's test, which reads the served manifest through bmo-ui's own reading on the release
-   `client/vendor/` holds, run by Bun, the screen's select check, the language pack's test, and the client's
-   browser tests: the writing box's frame, and how the screen ends when the readings of its lists end.
+   file read. `tests/` holds the service's credentials, reader rights, stored records and calls to other services;
+   `client/tests/browser/` the screen's unsaved words and reading again; `client/tests/words/` the language packs'
+   matching keys and placeholders.
