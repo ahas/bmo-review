@@ -1,7 +1,6 @@
 //! The calls made out under the service's key (`docs/api.md`, 「Calls this service makes」): the key first and,
 //! where the peer refuses it, the same request once more as it was made before there was one.
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -9,17 +8,12 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
 use axum::routing::{get, post};
-use bmo_review::http::{Standing, router};
-use bmo_review::settings::Settings;
-use bmo_review::store::Store;
 use bmo_review::tool::{NAMESPACE, answer, full_name};
 use serde_json::{Value, json};
 
-use crate::owners::checkout;
-use crate::screen::scratch;
+use crate::support::{self, ACCOUNT, SERVICE, checkout, listen, scratch, stand};
 use crate::units::{PERSON, units};
 
-const SERVICE: &str = "service-test-token";
 const JOB: &str = "job-test-token";
 const KEY: &str = "key-review";
 const PROJECT: &str = "project-a";
@@ -52,47 +46,24 @@ async fn job_service(taken: &'static str) -> (String, Bearers) {
     (StatusCode::CREATED, Json(item)).into_response()
   };
   let routes: Router = Router::new().route("/items", post(file));
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, routes).await });
-
-  (address, bearers)
+  (listen(routes).await, bearers)
 }
 
 /// A service holding its own key, over one project under `folder`; its address and the project's HEAD.
 async fn serve(folder: &Path, account: &str, job: &str) -> (String, String) {
   let head = checkout(&folder.join(PROJECT));
   let settings = format!(
-    "[server]\ntoken = '{SERVICE}'\n\n[account]\naddress = '{account}'\ntoken = 'account-test-token'\n\n\
+    "[server]\ntoken = '{SERVICE}'\n\n[account]\naddress = '{account}'\ntoken = '{ACCOUNT}'\n\n\
      [job]\naddress = '{job}'\ntoken = '{JOB}'\n\n[[projects]]\nname = '{PROJECT}'\ncheckout = '{}'\n",
     folder.join(PROJECT).display(),
   );
 
-  std::fs::write(folder.join("settings.toml"), settings).expect("the settings are written");
-
-  let settings = Settings::read(folder, Some(HashMap::new())).expect("the settings read");
-  let store = Store::open(&folder.join("review.db")).await.expect("the store opens");
-  let standing = Standing::keyed(settings, store, Some(KEY)).expect("the service stands");
-  let router = router(standing).expect("the routes stand");
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, router).await });
-
-  (address, head)
+  (stand(folder, &settings, Some(KEY)).await, head)
 }
 
 async fn projects(address: &str) -> (u16, usize) {
-  let answered = reqwest::Client::new()
-    .get(format!("{address}/projects"))
-    .bearer_auth(SERVICE)
-    .header("Acting-Account", PERSON.to_string())
-    .send()
-    .await
-    .expect("the service answers");
-  let status = answered.status().as_u16();
-  let page: Value = answered.json().await.unwrap_or(Value::Null);
+  let headers = [("Acting-Account", &*PERSON.to_string())];
+  let (status, page) = support::get(&format!("{address}/projects"), SERVICE, &headers).await;
 
   (status, page["items"].as_array().map_or(0, Vec::len))
 }
@@ -139,7 +110,7 @@ async fn the_account_service_is_asked_with_the_key_beside_the_token_and_once_wit
     let keys: Vec<Option<&str>> = asked.iter().map(|call| call.caller_key.as_deref()).collect();
     let expected = if refuses { vec![Some(KEY), None] } else { vec![Some(KEY)] };
     assert_eq!(keys, expected, "{asked:?}");
-    assert!(asked.iter().all(|call| call.bearer == "Bearer account-test-token"), "{asked:?}");
+    assert!(asked.iter().all(|call| call.bearer == format!("Bearer {ACCOUNT}")), "{asked:?}");
   }
 }
 
@@ -232,10 +203,5 @@ async fn receiver_refusing(refused: &'static str) -> (String, Bearers) {
     Json(json!({ "supervisor": "tester", "account": PERSON, "administrator": false })).into_response()
   };
   let routes: Router = Router::new().route("/acting-account", get(acting));
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, routes).await });
-
-  (address, bearers)
+  (listen(routes).await, bearers)
 }

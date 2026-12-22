@@ -8,13 +8,13 @@ use bmo_review::owners::Owners;
 use bmo_review::settings::Peer;
 use serde_json::json;
 
-use crate::screen::scratch;
+use crate::support::{ACCOUNT, scratch};
 use crate::units::units;
 
 fn owners(address: &str, key: Option<&str>) -> Owners {
   let peer = Peer {
     address: address.to_owned(),
-    token: "account-test-token".to_owned(),
+    token: ACCOUNT.to_owned(),
   };
 
   Owners::new(&peer, &[]).expect("the owners stand").keyed(key)
@@ -49,7 +49,7 @@ async fn the_whole_list_is_declared_under_the_key_until_it_is_taken() {
   assert_eq!(asked.len(), 3, "{asked:?}");
   for call in &asked {
     assert_eq!((call.method.as_str(), call.path.as_str()), ("PUT", "/relations/designed"));
-    assert_eq!(call.bearer, "Bearer account-test-token");
+    assert_eq!(call.bearer, format!("Bearer {ACCOUNT}"));
     assert_eq!(call.caller_key.as_deref(), Some("key-review"));
   }
   let declared: Vec<_> = lines()

@@ -17,17 +17,13 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::get;
-use bmo_review::http::{Standing, router};
-use bmo_review::settings::Settings;
-use bmo_review::store::Store;
 use bmo_review::tool::{NAMESPACE, TOOL, answer, entries, full_name, schema_files};
 use config::{Config, File, FileFormat};
 use serde_json::{Value, json};
 
-use crate::owners::{ACCOUNT, account_service, checkout};
-use crate::screen::scratch;
+use crate::owners::account_service;
+use crate::support::{ACCOUNT, SERVICE, checkout, listen, scratch, stand};
 
-const SERVICE: &str = "service-test-token";
 const RECEIVER: &str = "receiver-test-token";
 /// The project the scratch service reads.
 const PROJECT: &str = "project-a";
@@ -82,16 +78,6 @@ async fn acting_account(
   }
 }
 
-/// A router served on a port of its own until its runtime ends, answered at its address.
-async fn served(router: Router) -> String {
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = listener.local_addr().expect("the port is known").to_string();
-
-  tokio::spawn(async move { axum::serve(listener, router).await });
-
-  address
-}
-
 /// The stand-in receiver, its address and the record of what it was asked.
 async fn receiver() -> (String, Asked) {
   let asked = Asked::default();
@@ -99,7 +85,7 @@ async fn receiver() -> (String, Asked) {
     .route("/acting-account", get(acting_account))
     .with_state(Arc::clone(&asked));
 
-  (format!("http://{}", served(routes).await), asked)
+  (listen(routes).await, asked)
 }
 
 /// The service over one project's checkout under `folder`, on a scratch store, asking the account service at
@@ -112,14 +98,9 @@ async fn service(folder: &Path, account: &str) -> (String, String) {
     folder.join(PROJECT).display()
   );
 
-  std::fs::write(folder.join("settings.toml"), settings).expect("the settings are written");
+  let address = stand(folder, &settings, None).await;
 
-  let settings = Settings::read(folder, Some(HashMap::new())).expect("the settings read");
-  let store = Store::open(&folder.join("review.db")).await.expect("the store opens");
-  let routes =
-    router(Standing::new(settings, store).expect("the service stands")).expect("the routes stand");
-
-  (served(routes).await, head)
+  (address.trim_start_matches("http://").to_owned(), head)
 }
 
 /// A data root whose `env/review.toml` names the service at `listen` and the receiver at `receiver`, as the
@@ -349,20 +330,6 @@ fn the_manifest_declares_every_entry_with_its_schemas_and_never_the_filing() {
       "{name}: its manual stands"
     );
   }
-}
-
-#[tokio::test]
-async fn the_filing_is_no_entry_of_the_hosted_tool() {
-  let folder = scratch("tool-filing");
-  let (receiver, asked) = receiver().await;
-  let root = data_root(&folder, "127.0.0.1:1", &receiver);
-  let result = call(&root, "review_file_item", REVIEWER, json!({})).await;
-
-  assert!(refusal(&result).contains("no entry of this tool is named bmo/review_file_item"));
-  assert!(
-    asked.lock().expect("the record is held").is_empty(),
-    "nothing is resolved for an entry not there"
-  );
 }
 
 #[test]

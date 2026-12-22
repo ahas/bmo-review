@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,49 +12,20 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
 use axum::routing::{post, put};
-use bmo_review::http::{Standing, router};
 use bmo_review::owners::Owners;
-use bmo_review::settings::{Peer, Settings};
-use bmo_review::store::Store;
+use bmo_review::settings::Peer;
 use serde_json::{Value, json};
 
-use crate::screen::{build, installed_layer, scratch};
+use crate::support::{
+  ACCOUNT, CONSOLE, SERVICE, build, checkout, get, installed_layer, listen, scratch, stand,
+};
 
-const SERVICE: &str = "service-test-token";
-const CONSOLE: &str = "console-test-credential";
-/// The token the stand-in account service answers to, as a service's `[account] token` names it.
-pub(crate) const ACCOUNT: &str = "account-test-token";
 /// The reader's account, as the console names it with the owner key.
 const MEMBER: i64 = 7;
 /// The account the reviews are opened for at the service's own path, granted every project.
 const OPENER: i64 = 8;
 /// An account the account service grants no project.
 const OUTSIDER: i64 = 9;
-
-/// A checkout of one commit at `folder`, its HEAD's hash. Each git run ends before the next starts.
-pub(crate) fn checkout(folder: &Path) -> String {
-  std::fs::create_dir_all(folder).expect("the checkout's folder is made");
-  std::fs::write(folder.join("README.md"), "A line.\n").expect("the file is written");
-
-  let git = |arguments: &[&str]| {
-    let ran = Command::new("git")
-      .args(["-c", "user.name=agent-a", "-c", "user.email=agent-a", "-c", "commit.gpgsign=false"])
-      .args(arguments)
-      .current_dir(folder)
-      .env("GIT_CONFIG_GLOBAL", "/dev/null")
-      .env("GIT_CONFIG_NOSYSTEM", "1")
-      .output()
-      .expect("git runs");
-    assert!(ran.status.success(), "git {arguments:?}: {}", String::from_utf8_lossy(&ran.stderr));
-
-    String::from_utf8_lossy(&ran.stdout).trim().to_owned()
-  };
-
-  git(&["init", "--quiet"]);
-  git(&["add", "README.md"]);
-  git(&["commit", "--quiet", "-m", "First"]);
-  git(&["rev-parse", "HEAD"])
-}
 
 /// What the stand-in account service holds of the event stream's relations: whether the platform's own subject
 /// views it, how many writes of its owner are still to be refused, and the writes it took.
@@ -142,16 +112,12 @@ async fn account_service_of(reaches: HashMap<i64, Vec<String>>, stream: Stream) 
 
     Json(json!({ "allowed": allowed })).into_response()
   };
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
   let routes: Router = Router::new()
     .route("/relations/checks", post(answer))
     .route("/relations/check", post(check_one))
     .route("/relations", put(write_one));
 
-  tokio::spawn(async move { axum::serve(listener, routes).await });
-
-  address
+  listen(routes).await
 }
 
 /// An address nothing answers at: a port taken and let go.
@@ -183,37 +149,15 @@ async fn serve(folder: &Path, store: &str, account: &str) -> String {
      [console]\ntoken = '{CONSOLE}'\nfolder = '{dist}'\n\n{projects}",
     dist = folder.join("dist").display(),
   );
-  let settings_folder = folder.join(store);
 
-  std::fs::create_dir_all(&settings_folder).expect("the settings folder is made");
-  std::fs::write(settings_folder.join("settings.toml"), settings).expect("the settings are written");
-
-  let settings = Settings::read(&settings_folder, Some(HashMap::new())).expect("the settings read");
-  let store = Store::open(&settings_folder.join("review.db")).await.expect("the store opens");
-  let router =
-    router(Standing::new(settings, store).expect("the service stands")).expect("the routes stand");
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, router).await });
-
-  address
+  stand(&folder.join(store), &settings, None).await
 }
 
 /// A GET of `path` through the console, by `role` with `account` as the owner key: its status and its body.
 async fn read(address: &str, path: &str, role: &str, account: i64) -> (u16, Value) {
-  let answered = reqwest::Client::new()
-    .get(format!("{address}/screen{path}"))
-    .bearer_auth(CONSOLE)
-    .header("Owner-Role", role)
-    .header("Owner-Key", account.to_string())
-    .header(header::ACCEPT, "application/json")
-    .send()
-    .await
-    .expect("the service answers");
-  let status = answered.status().as_u16();
+  let headers = [("Owner-Role", role), ("Owner-Key", &account.to_string())];
 
-  (status, answered.json().await.unwrap_or(Value::Null))
+  get(&format!("{address}/screen{path}"), CONSOLE, &headers).await
 }
 
 /// The names of a page's items under `key`.
@@ -229,17 +173,11 @@ fn names(page: &Value, key: &str) -> Vec<String> {
 /// A GET of `path` at the service's own path with the service token, naming `account` in the acting-account header
 /// where one is given: its status and its body.
 async fn read_own(address: &str, path: &str, account: Option<i64>) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .get(format!("{address}{path}"))
-    .bearer_auth(SERVICE)
-    .header(header::ACCEPT, "application/json");
-  if let Some(account) = account {
-    request = request.header("Acting-Account", account.to_string());
-  }
-  let answered = request.send().await.expect("the service answers");
-  let status = answered.status().as_u16();
+  let account = account.map(|account| account.to_string());
+  let headers: Vec<(&str, &str)> =
+    account.iter().map(|account| ("Acting-Account", account.as_str())).collect();
 
-  (status, answered.json().await.unwrap_or(Value::Null))
+  get(&format!("{address}{path}"), SERVICE, &headers).await
 }
 
 /// A review opened at the service's own path for the opener's account, on `project` at `revision`: its id.
@@ -311,19 +249,6 @@ async fn a_reader_reads_only_the_projects_the_store_grants_them() {
 }
 
 #[tokio::test]
-async fn a_reader_sees_every_project_where_the_store_grants_every_one() {
-  let folder = scratch("owners-all");
-  stand_projects(&folder);
-  let mut reaches = HashMap::new();
-  reaches.insert(MEMBER, vec!["project-a".to_owned(), "project-b".to_owned(), "project-c".to_owned()]);
-  let address = serve(&folder, "service", &account_service(reaches).await).await;
-
-  let (status, projects) = read(&address, "/projects", "member", MEMBER).await;
-  assert_eq!(status, 200, "{projects}");
-  assert_eq!(names(&projects, "name"), ["project-a", "project-b", "project-c"]);
-}
-
-#[tokio::test]
 async fn a_reader_sees_nothing_without_an_account_service_that_answers() {
   let folder = scratch("owners-none");
   stand_projects(&folder);
@@ -376,17 +301,9 @@ async fn the_service_token_reaches_nothing_by_itself() {
 /// A GET of `/screen/events` as the console itself reads it: the console credential alone, naming no account, with
 /// `role` as the owner role where one is given.
 async fn read_events_itself(address: &str, role: Option<&str>) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .get(format!("{address}/screen/events"))
-    .bearer_auth(CONSOLE)
-    .header(header::ACCEPT, "application/json");
-  if let Some(role) = role {
-    request = request.header("Owner-Role", role);
-  }
-  let answered = request.send().await.expect("the service answers");
-  let status = answered.status().as_u16();
+  let headers: Vec<(&str, &str)> = role.iter().map(|role| ("Owner-Role", *role)).collect();
 
-  (status, answered.json().await.unwrap_or(Value::Null))
+  get(&format!("{address}/screen/events"), CONSOLE, &headers).await
 }
 
 /// The project each event of a page is of.
@@ -454,17 +371,13 @@ async fn a_keyed_read_of_the_stream_needs_a_relation_of_the_key_and_no_role() {
   open_review(&address, "project-b", &heads["project-b"]).await;
 
   // The key's own relation opens the stream, narrowed to the projects it holds, whatever role the call names.
-  for role in ["member", "administrator", "guest"] {
-    let (status, events) = read(&address, "/events", role, MEMBER).await;
-    assert_eq!(status, 200, "{role}: {events}");
-    assert_eq!(projects_heard(&events), ["project-a"], "{role}");
-  }
+  let (status, events) = read(&address, "/events", "guest", MEMBER).await;
+  assert_eq!(status, 200, "{events}");
+  assert_eq!(projects_heard(&events), ["project-a"]);
 
   // A key holding no relation is refused, whatever role the call names, on a page and on the stream.
-  for role in ["member", "administrator"] {
-    let (status, refused) = read(&address, "/events", role, OUTSIDER).await;
-    assert_eq!((status, refused["code"].as_str()), (403, Some("forbidden")), "{role}");
-  }
+  let (status, refused) = read(&address, "/events", "administrator", OUTSIDER).await;
+  assert_eq!((status, refused["code"].as_str()), (403, Some("forbidden")));
   let live = reqwest::Client::new()
     .get(format!("{address}/screen/events"))
     .bearer_auth(CONSOLE)

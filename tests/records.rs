@@ -5,17 +5,12 @@ use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use axum::http::header;
-use bmo_review::http::{Standing, router};
-use bmo_review::settings::Settings;
 use bmo_review::store::Store;
 use serde_json::Value;
 
-use crate::owners::{ACCOUNT, account_service, checkout};
-use crate::screen::{build, installed_layer, scratch};
+use crate::owners::account_service;
+use crate::support::{ACCOUNT, CONSOLE, SERVICE, build, checkout, get, installed_layer, scratch, stand};
 
-const SERVICE: &str = "service-test-token";
-const CONSOLE: &str = "console-test-credential";
 const MEMBER: i64 = 7;
 
 /// A service over the checkouts `project-a` and `project-b` under `folder`, the reader granted both, with `seed`
@@ -38,39 +33,21 @@ async fn serve(folder: &Path, seed: &[&str]) -> String {
   let settings_folder = folder.join("service");
 
   std::fs::create_dir_all(&settings_folder).expect("the settings folder is made");
-  std::fs::write(settings_folder.join("settings.toml"), settings).expect("the settings are written");
 
-  let settings = Settings::read(&settings_folder, Some(HashMap::new())).expect("the settings read");
   let store = Store::open(&settings_folder.join("review.db")).await.expect("the store opens");
 
   for statement in seed {
     sqlx::query(statement).execute(store.pool()).await.expect("the row is seeded");
   }
 
-  let router =
-    router(Standing::new(settings, store).expect("the service stands")).expect("the routes stand");
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, router).await });
-
-  address
+  stand(&settings_folder, &settings, None).await
 }
 
 /// A GET of `path` through the console as the member: its status and its body.
 async fn read(address: &str, path: &str) -> (u16, Value) {
-  let answered = reqwest::Client::new()
-    .get(format!("{address}/screen{path}"))
-    .bearer_auth(CONSOLE)
-    .header("Owner-Role", "member")
-    .header("Owner-Key", MEMBER.to_string())
-    .header(header::ACCEPT, "application/json")
-    .send()
-    .await
-    .expect("the service answers");
-  let status = answered.status().as_u16();
+  let headers = [("Owner-Role", "member"), ("Owner-Key", &MEMBER.to_string())];
 
-  (status, answered.json().await.unwrap_or(Value::Null))
+  get(&format!("{address}/screen{path}"), CONSOLE, &headers).await
 }
 
 const REVIEW: &str = "INSERT INTO reviews (id, project_name, revision, title, state, author_name, created_at, \

@@ -12,6 +12,8 @@ use axum::response::{IntoResponse, Json, Response};
 use bmo_review::designed::lines;
 use serde_json::{Value, json};
 
+use crate::support::listen;
+
 /// The account the stand-in grants the project of the keyed tests to.
 pub(crate) const PERSON: i64 = 7;
 /// The keys the stand-in knows, each with the unit it names.
@@ -156,10 +158,5 @@ async fn answer(
 pub(crate) async fn units() -> (String, Shared) {
   let shared = Shared::default();
   let routes: Router = Router::new().fallback(answer).with_state(Arc::clone(&shared));
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
-
-  tokio::spawn(async move { axum::serve(listener, routes).await });
-
-  (address, shared)
+  (listen(routes).await, shared)
 }

@@ -7,50 +7,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use bmo_console_face::read_manifest;
-use bmo_review::http::{Standing, router};
 use bmo_review::settings::Settings;
-use bmo_review::store::Store;
 use serde_json::{Value, json};
 
-const SERVICE: &str = "service-test-token";
-const CONSOLE: &str = "console-test-credential";
-
-/// The client's folder.
-const CLIENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/client");
-
-pub(crate) fn scratch(name: &str) -> PathBuf {
-  let folder = std::env::temp_dir().join(format!("bmo-review-screen-{}-{name}", std::process::id()));
-  let _ = std::fs::remove_dir_all(&folder);
-  std::fs::create_dir_all(&folder).expect("the scratch folder is made");
-
-  folder
-}
-
-/// A bundle as bmo-ui's bundle build writes one, built on `layer`.
-pub(crate) fn build(folder: &Path, layer: &str) {
-  std::fs::create_dir_all(folder.join("chunks")).expect("the bundle's folders are made");
-  std::fs::write(folder.join("review.js"), "export default { routes: [] };")
-    .expect("the module is written");
-  std::fs::write(folder.join("review.css"), ".code-review-lines {}").expect("the sheet is written");
-  std::fs::write(folder.join("chunks/code-a1.js"), "export const page = 1;").expect("the chunk is written");
-  std::fs::write(
-    folder.join("words.json"),
-    json!({ "en": { "code": { "title": { "screen": "Code" } } } }).to_string(),
-  )
-  .expect("the words are written");
-  std::fs::write(folder.join("layer.json"), json!({ "layer": layer }).to_string())
-    .expect("the layer is written");
-}
-
-/// The release of bmo-ui the client has installed, as its own layer file names it.
-pub(crate) fn installed_layer() -> String {
-  let path = Path::new(CLIENT).join("node_modules/bmo-ui/shared/layer.json");
-  let file: Value =
-    serde_json::from_slice(&std::fs::read(path).expect("the client's packages are installed"))
-      .expect("JSON");
-
-  file["layer"].as_str().expect("the layer's version").to_owned()
-}
+use crate::support::{CLIENT, CONSOLE, SERVICE, build, get, installed_layer, scratch, stand};
 
 /// The bmo-ui release file the client vendors, as its package manifest names it.
 fn vendored_release() -> PathBuf {
@@ -63,38 +23,22 @@ fn vendored_release() -> PathBuf {
   Path::new(CLIENT).join(taken.strip_prefix("file:").expect("bmo-ui is taken as a file"))
 }
 
-// A service standing on `folder` as its bundle's folder, answering at the address given back.
+// A service standing on `scratch` with `folder` as its bundle's folder: its address.
 async fn serve(scratch: &Path, folder: &Path) -> String {
-  let environment = HashMap::from([
-    ("BMO_REVIEW_SERVER__TOKEN".to_owned(), SERVICE.to_owned()),
-    ("BMO_REVIEW_CONSOLE__TOKEN".to_owned(), CONSOLE.to_owned()),
-    ("BMO_REVIEW_CONSOLE__FOLDER".to_owned(), folder.display().to_string()),
-  ]);
-  let settings = Settings::read(scratch, Some(environment)).expect("the settings read");
-  let store = Store::open(&scratch.join("review.db")).await.expect("the store opens");
-  let router =
-    router(Standing::new(settings, store).expect("the service stands")).expect("the routes stand");
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-  let address = format!("http://{}", listener.local_addr().expect("the port is known"));
+  let settings = format!(
+    "[server]\ntoken = '{SERVICE}'\n\n[console]\ntoken = '{CONSOLE}'\nfolder = '{}'\n",
+    folder.display()
+  );
 
-  tokio::spawn(async move { axum::serve(listener, router).await });
-
-  address
+  stand(scratch, &settings, None).await
 }
 
-// A GET of `path` under `bearer`, with `Owner-Role: role` and an owner key where a role is given: its status and
-// its body.
-async fn get(address: &str, path: &str, bearer: &str, role: Option<&str>) -> (u16, String) {
-  let mut request = reqwest::Client::new().get(format!("{address}{path}")).bearer_auth(bearer);
+// The status of a GET of `path` under `bearer`, with `Owner-Role: role` and an owner key where a role is given.
+async fn status(address: &str, path: &str, bearer: &str, role: Option<&str>) -> u16 {
+  let headers: Vec<(&str, &str)> =
+    role.iter().flat_map(|role| [("Owner-Role", *role), ("Owner-Key", "7")]).collect();
 
-  if let Some(role) = role {
-    request = request.header("Owner-Role", role).header("Owner-Key", "7");
-  }
-
-  let answered = request.send().await.expect("the service answers");
-  let status = answered.status().as_u16();
-
-  (status, answered.text().await.expect("the body reads"))
+  get(&format!("{address}{path}"), bearer, &headers).await.0
 }
 
 #[tokio::test]
@@ -104,9 +48,8 @@ async fn the_served_manifest_is_read_by_the_contract_on_the_vendored_release() {
   build(&folder.join("dist"), &layer);
   let address = serve(&folder, &folder.join("dist")).await;
 
-  let (status, served) = get(&address, "/console-manifest", CONSOLE, None).await;
+  let (status, served) = get(&format!("{address}/console-manifest"), CONSOLE, &[]).await;
   assert_eq!(status, 200, "{served}");
-  let served: Value = serde_json::from_str(&served).expect("the manifest is JSON");
   let read = read_manifest(&served, &vendored_release()).unwrap_or_else(|why| panic!("{why}"));
 
   assert_eq!(read["layer"], layer.as_str());
@@ -127,17 +70,17 @@ async fn each_route_takes_its_own_credential() {
   let address = serve(&folder, &folder.join("dist")).await;
 
   // A route at its own path: the service token alone.
-  assert_eq!(get(&address, "/health", SERVICE, None).await.0, 200);
-  assert_eq!(get(&address, "/health", CONSOLE, Some("member")).await.0, 401);
+  assert_eq!(status(&address, "/health", SERVICE, None).await, 200);
+  assert_eq!(status(&address, "/health", CONSOLE, Some("member")).await, 401);
 
   // The same route under the console's prefix: the console credential alone, and a role that opens the screen.
-  assert_eq!(get(&address, "/screen/health", CONSOLE, Some("member")).await.0, 200);
-  assert_eq!(get(&address, "/screen/health", CONSOLE, Some("administrator")).await.0, 200);
-  assert_eq!(get(&address, "/screen/health", CONSOLE, None).await.0, 403);
-  assert_eq!(get(&address, "/screen/health", SERVICE, Some("member")).await.0, 401);
+  assert_eq!(status(&address, "/screen/health", CONSOLE, Some("member")).await, 200);
+  assert_eq!(status(&address, "/screen/health", CONSOLE, Some("administrator")).await, 200);
+  assert_eq!(status(&address, "/screen/health", CONSOLE, None).await, 403);
+  assert_eq!(status(&address, "/screen/health", SERVICE, Some("member")).await, 401);
 
   // The face: the console credential alone.
-  assert_eq!(get(&address, "/console-manifest", SERVICE, None).await.0, 401);
+  assert_eq!(status(&address, "/console-manifest", SERVICE, None).await, 401);
 }
 
 #[tokio::test]
@@ -145,9 +88,9 @@ async fn no_face_stands_where_no_bundle_is_built() {
   let folder = scratch("none");
   let address = serve(&folder, &folder.join("absent")).await;
 
-  assert_eq!(get(&address, "/console-manifest", CONSOLE, None).await.0, 404);
-  assert_eq!(get(&address, "/screen/health", CONSOLE, Some("member")).await.0, 404);
-  assert_eq!(get(&address, "/health", SERVICE, None).await.0, 200);
+  assert_eq!(status(&address, "/console-manifest", CONSOLE, None).await, 404);
+  assert_eq!(status(&address, "/screen/health", CONSOLE, Some("member")).await, 404);
+  assert_eq!(status(&address, "/health", SERVICE, None).await, 200);
 }
 
 #[test]
