@@ -1,10 +1,11 @@
 // What this browser keeps for the screen between visits (docs/screen.md): the writer's name a review and a
-// comment are signed with, the queue an item was last filed into, and each project's open tabs. A browser that
-// keeps nothing forgets them, which is all there is to lose.
+// comment are signed with, the queue an item was last filed into, whether line comments stand in the code, and
+// each project's open tabs. A browser that keeps nothing forgets them, which is all there is to lose.
 
 const AUTHOR_KEY = "bmo-code-author";
 const QUEUE_KEY = "bmo-code-queue";
 const TABS_KEY = "bmo-code-tabs";
+const INLINE_KEY = "bmo-code-inline-comments";
 
 function readKept(key: string): string | null {
   try {
@@ -18,7 +19,7 @@ function writeKept(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // Nothing kept is nothing lost but the prefill.
+    // Nothing kept is nothing lost but the prefill or the choice.
   }
 }
 
@@ -47,6 +48,19 @@ export function useAuthorName(): Ref<string> {
 // The queue the reader last filed an item into.
 export function useQueueName(): Ref<string> {
   return useKeptWord(QUEUE_KEY);
+}
+
+// Whether the line comments stand between the code lines: they do until the reader turns them off.
+export function useInlineComments(): Ref<boolean> {
+  const on = ref(true);
+
+  onMounted(() => {
+    on.value = readKept(INLINE_KEY) !== "off";
+  });
+
+  watch(on, (value) => writeKept(INLINE_KEY, value ? "on" : "off"));
+
+  return on;
 }
 
 // Each project's open tabs as last left, read as far as they hold.

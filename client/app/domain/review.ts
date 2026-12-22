@@ -59,12 +59,12 @@ function send<T>(method: "POST" | "PATCH", path: string, body: object): Promise<
 
 // Every page of a list, while it says more stand and the screen wants more, each asked past the cursor the last
 // item gives.
-async function whole<T>(path: string, query: Query, cursor: (item: T) => string | number, most = Number.POSITIVE_INFINITY): Promise<{ items: T[]; more: boolean }> {
+async function whole<T>(path: string, query: Query, cursor: (item: T) => string | number, most = Number.POSITIVE_INFINITY, pageSize = PAGE): Promise<{ items: T[]; more: boolean }> {
   const items: T[] = [];
   let after: string | number | null = null;
 
   for (;;) {
-    const page: Page<T> = await read<Page<T>>(path, { ...query, after, limit: Math.min(PAGE, Math.max(1, most - items.length)) });
+    const page: Page<T> = await read<Page<T>>(path, { ...query, after, limit: Math.min(pageSize, Math.max(1, most - items.length)) });
 
     items.push(...page.items);
 
@@ -84,24 +84,9 @@ export async function listProjects(): Promise<Project[]> {
 
 // A revision's whole tree, up to the screen's ceiling, a large page at a time.
 export async function readTree(projectName: string, revision: string): Promise<RevisionTree> {
-  const path = projectPath(projectName, "/tree");
-  const entries: TreeEntry[] = [];
-  let after: string | null = null;
-  let more = true;
+  const { items, more } = await whole<TreeEntry>(projectPath(projectName, "/tree"), { revision }, (entry) => entry.path, CODE_VIEW.treeCap, CODE_VIEW.treePage);
 
-  while (more && entries.length < CODE_VIEW.treeCap) {
-    const page: Page<TreeEntry> = await read<Page<TreeEntry>>(path, { revision, after, limit: Math.min(CODE_VIEW.treePage, CODE_VIEW.treeCap - entries.length) });
-
-    entries.push(...page.items);
-    more = page.more;
-    after = page.items.at(-1)?.path ?? null;
-
-    if (after === null) {
-      break;
-    }
-  }
-
-  return { projectName, revision, entries, cut: more };
+  return { projectName, revision, entries: items, cut: more };
 }
 
 export function readFile(projectName: string, filePath: string, revision: string): Promise<FileSource> {

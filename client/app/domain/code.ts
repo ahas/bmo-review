@@ -288,6 +288,11 @@ export function shortSha(revision: string): string {
   return revision.slice(0, 8);
 }
 
+// The form a comment's and a review's time take, in the locale the console speaks.
+export function timeFormat(locale: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 // What a comment's place is called on the screen.
 export function placeText(t: Translate, place: { path?: string | null; line?: number | null; endLine?: number | null }, kind: ShownKind): string {
   const path = place.path === "" ? t("code.label.whole_repository") : (place.path ?? "");

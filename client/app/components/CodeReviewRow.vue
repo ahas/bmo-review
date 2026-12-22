@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import { countText } from "bmo-ui/app/domain/numbers";
 import { useI18n } from "vue-i18n";
-import { STATE_COLORS, STATE_LABELS } from "../domain/code";
+import { STATE_COLORS, STATE_LABELS, timeFormat } from "../domain/code";
 
 import type { Review } from "../../shared/types";
 
@@ -34,6 +34,5 @@ const emit = defineEmits<{ open: [] }>();
 
 const { locale } = useI18n();
 
-// The change's time in the locale the console speaks.
-const clock = computed(() => new Intl.DateTimeFormat(locale.value, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+const clock = computed(() => timeFormat(locale.value));
 </script>

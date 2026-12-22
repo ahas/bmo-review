@@ -14,71 +14,20 @@
       @pin="(id: string, on: boolean) => emit('pin-tab', id, on)"
     />
 
-    <!-- The editor's toolbar: the explorer's side, which revision, what of the file is not shown, and what can be
-         done to the file, with the reviews' side last. A lone button stands in a cell of its own, since the row
-         stretches what stands straight in it; how much room each cell keeps is the toolbar's. -->
-    <ToolBar :label="$t('code.label.file')">
-      <span>
-        <UTooltip :text="props.explorerTool.label">
-          <UButton
-            color="neutral"
-            :variant="props.explorerTool.pressed ? 'soft' : 'ghost'"
-            size="sm"
-            square
-            :icon="props.explorerTool.icon"
-            :aria-label="props.explorerTool.label"
-            :aria-pressed="props.explorerTool.pressed"
-            @click="props.explorerTool.onSelect()"
-          />
-        </UTooltip>
-      </span>
-
-      <span v-if="props.path !== null" class="min-w-0 shrink!">
-        <ChoiceSelect
-          :model-value="props.revision ?? undefined"
-          :items="commitItems"
-          value-key="value"
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-material-symbols-commit"
-          :loading="commitsLoading"
-          :empty="commitsFailure || undefined"
-          :aria-label="$t('code.aria.choose_revision')"
-          class="max-w-72 min-w-0"
-          :ui="{ content: 'max-w-[min(48rem,calc(100vw-1rem))]' }"
-          @update:open="(open: boolean) => open && loadCommits()"
-          @update:model-value="(value: unknown) => typeof value === 'string' && emit('revision', value === props.head ? null : value)"
-        >
-          <template #default>
-            <span class="flex min-w-0 items-baseline gap-2">
-              <span class="shrink-0 font-mono">{{ shortSha(props.revision ?? "") }}</span>
-              <span v-if="shownCommit !== null && !props.narrow" class="min-w-0 truncate">{{ shownCommit.subject }}</span>
-            </span>
-            <UBadge v-if="props.revision === props.head" size="sm" color="neutral" variant="solid" :label="$t('code.label.current')" class="shrink-0" />
-          </template>
-        </ChoiceSelect>
-      </span>
-
-      <span v-if="source?.cut === true && !reading" class="text-warning" role="status">{{ $t("code.shared.status.head_only") }}</span>
-
-      <ActionGroup class="ms-auto" :actions="actions" :properties="properties" :properties-title="props.path" :label="$t('code.aria.file_menu')" />
-
-      <span v-if="!props.narrow">
-        <UTooltip :text="props.reviewsTool.label">
-          <UButton
-            color="neutral"
-            :variant="props.reviewsTool.pressed ? 'soft' : 'ghost'"
-            size="sm"
-            square
-            :icon="props.reviewsTool.icon"
-            :aria-label="props.reviewsTool.label"
-            :aria-pressed="props.reviewsTool.pressed"
-            @click="props.reviewsTool.onSelect()"
-          />
-        </UTooltip>
-      </span>
-    </ToolBar>
+    <CodeToolbar
+      :project="props.project"
+      :path="props.path"
+      :revision="props.revision"
+      :head="props.head"
+      :uncommitted="props.uncommitted"
+      :source="source"
+      :reading="reading"
+      :narrow="props.narrow"
+      :explorer-tool="props.explorerTool"
+      :reviews-tool="props.reviewsTool"
+      :actions="actions"
+      @revision="emit('revision', $event)"
+    />
 
     <div v-if="props.path === null" class="flex flex-col items-center gap-3 p-6 text-center">
       <p class="text-sm text-muted">{{ $t("code.message.choose_file") }}</p>
@@ -196,10 +145,10 @@
 
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { fileSizeText } from "../domain/files";
-import { lineChoice, lineComments, linesPlace, offeredCommits, readingPlaces, shortSha } from "../domain/code";
+import { lineChoice, lineComments, linesPlace, placeText, readingPlaces, shortSha } from "../domain/code";
+import { useInlineComments } from "../domain/kept";
 import { refusalText } from "../domain/refusals";
-import { findDefinitions, listCommits, postComment, readFile } from "../domain/review";
+import { findDefinitions, postComment, readFile } from "../domain/review";
 import { fileIcon } from "bmo-ui/app/domain/file-icons";
 import { countText } from "bmo-ui/app/domain/numbers";
 import { useDarkScheme } from "bmo-ui/app/domain/scheme";
@@ -209,8 +158,8 @@ import type { ContextMenuItem } from "@nuxt/ui";
 import type { CommentPlace, OpenTab } from "../domain/code";
 import type { CommentDraft } from "../domain/review";
 import type { CodePoint, LineSelection, ReviewView } from "../domain/review-view";
-import type { BarAction, BarProperty, BarTab } from "bmo-ui/app/domain/tabs";
-import type { Commit, Definition, FileSource, PlacedComment, Review } from "../../shared/types";
+import type { BarAction, BarTab } from "bmo-ui/app/domain/tabs";
+import type { Definition, FileSource, PlacedComment, Review } from "../../shared/types";
 
 // The code review's code part (docs/screen.md). The file is read out of the revision the screen stands on, never
 // out of the working tree, and a line comment is written against that same revision. The editor is a browser's
@@ -242,7 +191,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), { tools: () => [] });
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   tab: [path: string];
@@ -263,20 +212,11 @@ const emit = defineEmits<{
   origin: [line: number, done: () => void];
 }>();
 
-const INLINE_KEY = "bmo-code-inline-comments";
-// How many commits that touched the file the picker offers.
-const COMMITS_OFFERED = 100;
-
 const source = ref<FileSource | null>(null);
 const reading = ref(false);
 const failed = ref("");
 const editorReady = ref(false);
-const inline = ref(true);
-// The commits that touched the file open, and what HEAD and the revision shown are, which the picker offers
-// whether or not they touched it.
-const commits = ref<{ path: string; touched: Commit[]; head: Commit | null; shown: Commit | null } | null>(null);
-const commitsLoading = ref(false);
-const commitsFailure = ref("");
+const inline = useInlineComments();
 const chosen = ref<{ start: number; end: number } | null>(null);
 const dragged = ref<LineSelection | null>(null);
 // Where the last press landed, and where the cursor stands. The first is what the code's menu acts on, the
@@ -355,54 +295,17 @@ const codeMenu = computed<ContextMenuItem[][]>(() => [
   ]
 ]);
 
-const shownCommit = computed<Commit | null>(() => {
-  const listed = commits.value;
-
-  if (listed === null) {
-    return null;
-  }
-
-  return [listed.shown, listed.head, ...listed.touched].find((one) => one?.id === props.revision) ?? null;
-});
-
-// A commit's time in the locale the console speaks.
-const dateText = computed(() => new Intl.DateTimeFormat(locale.value, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
-
-// What the file standing is, for the properties viewer.
-const properties = computed<BarProperty[] | null>(() => {
-  if (props.path === null) {
-    return null;
-  }
-
-  const commit = shownCommit.value;
-
-  return [
-    { label: t("code.shared.label.path"), value: props.path, mono: true },
-    ...(props.project === null ? [] : [{ label: t("code.label.project"), value: props.project }]),
-    { label: t("code.label.revision"), value: commit === null ? shortSha(props.revision ?? "") : `${commit.shortId} ${commit.subject}` },
-    ...(commit === null ? [] : [{ label: t("code.label.authored"), value: `${commit.authorName} · ${dateText.value.format(new Date(commit.at))}` }]),
-    ...(source.value === null ? [] : [{ label: t("code.shared.label.size"), value: fileSizeText(source.value.byteCount, locale.value) }]),
-    ...(props.uncommitted > 0 ? [{ label: t("code.label.uncommitted"), value: t("code.shared.label.count", { n: countText(props.uncommitted) }) }] : [])
-  ];
-});
-
 // The line comments of the file and revision shown, in line order.
 const linePlaced = computed(() => lineComments(props.placed, props.path));
-
-const commitItems = computed(() =>
-  offeredCommits(commits.value?.touched ?? [], [commits.value?.head ?? null, shownCommit.value]).map((one) => ({
-    label: `${one.shortId} ${one.subject}`,
-    value: one.id,
-    description: `${one.authorName} · ${dateText.value.format(new Date(one.at))}${one.id === props.head ? ` · ${t("code.label.current_mark")}` : ""}`
-  }))
-);
 
 const choicePlace = computed(() => {
   if (chosen.value === null || props.path === null) {
     return "";
   }
 
-  return chosen.value.start === chosen.value.end ? `${props.path}:${chosen.value.start}` : `${props.path}:${chosen.value.start}–${chosen.value.end}`;
+  const place = linesPlace(props.path, chosen.value);
+
+  return placeText(t, place, place.kind);
 });
 
 const narrowPlace = computed(() => {
@@ -704,32 +607,6 @@ function goToLine(): void {
   }
 }
 
-// The commits that touched the file, back from HEAD, and HEAD and the revision shown themselves.
-async function loadCommits(): Promise<void> {
-  const { project, path, revision } = props;
-
-  if (!import.meta.client || project === null || path === null || commitsLoading.value || (commits.value?.path === path && commits.value.shown?.id === revision)) {
-    return;
-  }
-
-  commitsLoading.value = true;
-  commitsFailure.value = "";
-
-  try {
-    const [touched, head, shown] = await Promise.all([
-      listCommits(project, { path, limit: COMMITS_OFFERED }),
-      listCommits(project, { limit: 1 }),
-      revision === null ? Promise.resolve([]) : listCommits(project, { to: revision, limit: 1 })
-    ]);
-
-    commits.value = { path, touched, head: head[0] ?? null, shown: shown[0] ?? null };
-  } catch (error) {
-    commitsFailure.value = refusalText(t, error, t("code.error.commits_read_failed"));
-  } finally {
-    commitsLoading.value = false;
-  }
-}
-
 async function prepareEditor(): Promise<void> {
   if (!import.meta.client || view !== null) {
     return;
@@ -780,38 +657,11 @@ async function retry(): Promise<void> {
 
 watch(() => [props.project, props.path, props.revision], () => void load());
 watch(() => props.line, () => goToLine());
-watch(
-  () => [props.project, props.path],
-  () => {
-    commits.value = null;
-    commitsFailure.value = "";
-  }
-);
 watch([linePlaced, chosen], () => placeMarks());
 watch(zoneList, () => placeZones());
-watch(inline, (on) => {
-  try {
-    localStorage.setItem(INLINE_KEY, on ? "on" : "off");
-  } catch {
-    // A browser that keeps nothing forgets the choice, which is all there is to lose.
-  }
-});
 watch(dark, (on) => view?.paint(on));
 
-// The commit's subject stands on the chip as soon as the file does.
-watch(
-  () => [props.project, props.path, props.revision],
-  () => void loadCommits(),
-  { immediate: true }
-);
-
 onMounted(async () => {
-  try {
-    inline.value = localStorage.getItem(INLINE_KEY) !== "off";
-  } catch {
-    inline.value = true;
-  }
-
   void load();
   await prepareEditor();
 });

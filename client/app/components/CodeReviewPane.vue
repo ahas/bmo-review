@@ -165,7 +165,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { AUTHOR_LIMIT, COMMENT_LIMIT } from "../../shared/config";
-import { placeKind as kindOf, placeText, reviewGroups, shortSha, STATE_COLORS, STATE_LABELS } from "../domain/code";
+import { STATE_COLORS, STATE_LABELS, placeKind as kindOf, placeText, reviewGroups, shortSha, timeFormat } from "../domain/code";
 import { useAuthorName } from "../domain/kept";
 import { refusalText } from "../domain/refusals";
 import { changeReview, listComments, readReview, writeComment } from "../domain/review";
@@ -230,8 +230,7 @@ let asked = 0;
 const groups = computed(() => reviewGroups(props.reviews, props.revision));
 const stateAction = computed(() => (review.value?.state === "closed" ? t("code.action.reopen_review") : t("code.action.close_review")));
 
-// A time in the locale the console speaks.
-const clock = computed(() => new Intl.DateTimeFormat(locale.value, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+const clock = computed(() => timeFormat(locale.value));
 
 function timeText(at: number): string {
   return clock.value.format(new Date(at));
