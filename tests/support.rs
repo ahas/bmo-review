@@ -95,7 +95,7 @@ pub(crate) async fn stand(folder: &Path, settings: &str, key: Option<&str>) -> S
 
   let settings = Settings::read(folder, Some(HashMap::new())).expect("the settings read");
   let store = Store::open(&folder.join("review.db")).await.expect("the store opens");
-  let standing = Standing::keyed(settings, store, key).expect("the service stands");
+  let standing = Standing::new(settings, store, key).expect("the service stands");
 
   listen(router(standing).expect("the routes stand")).await
 }

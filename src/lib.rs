@@ -4,6 +4,7 @@
 
 pub mod client;
 pub mod console;
+mod credentials;
 pub mod designed;
 pub mod events;
 pub mod health;
@@ -41,7 +42,7 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
   let store = Store::open(&settings.store.path).await.map_err(|why| why.to_string())?;
   let listen = settings.server.listen;
   let key = designed::key().inspect_err(|why| eprintln!("bmo-review: {why}")).ok();
-  let standing = Standing::keyed(settings, store, key.as_deref())?;
+  let standing = Standing::new(settings, store, key.as_deref())?;
   let events = standing.events.clone();
   let owners = standing.owners.clone();
   let router = http::router(standing).map_err(|faults| faults.join("; "))?;

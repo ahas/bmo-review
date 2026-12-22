@@ -152,7 +152,7 @@ pub async fn describe(root: &Path, hashes: &[String]) -> Result<Option<Vec<Commi
 /// Where a checkout stands: whether it has anything to show, its HEAD, its branch and how many uncommitted
 /// changes its tracked files carry.
 #[derive(Clone, Debug)]
-pub struct Standing {
+pub struct CheckoutState {
   pub state: ProjectState,
   pub head: Option<String>,
   pub branch: Option<String>,
@@ -161,7 +161,7 @@ pub struct Standing {
   pub error: Option<String>,
 }
 
-impl Standing {
+impl CheckoutState {
   fn unreadable(state: ProjectState) -> Self {
     Self {
       state,
@@ -218,20 +218,20 @@ pub async fn head_of(root: &Path) -> Result<String, Headless> {
 
 /// Whether a checkout has anything to show, and where it stands; a checkout git cannot be run in stands as
 /// `git-failed` with the failure, so it is listed with its own error and the others stay.
-pub async fn checkout_state(root: &Path) -> Standing {
+pub async fn checkout_state(root: &Path) -> CheckoutState {
   let head = match head_of(root).await {
     Ok(head) => head,
-    Err(Headless::State(state)) => return Standing::unreadable(state),
-    Err(Headless::Git(refused)) => return Standing::git_failed(refused),
+    Err(Headless::State(state)) => return CheckoutState::unreadable(state),
+    Err(Headless::Git(refused)) => return CheckoutState::git_failed(refused),
   };
   let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], SMALL).await;
   let status = git(root, &["status", "--porcelain", "--untracked-files=no", "-z"], STATUS_CAP).await;
 
   if let Err(refused) = branch.ran("symbolic-ref").and_then(|()| status.ran("status")) {
-    return Standing::git_failed(refused);
+    return CheckoutState::git_failed(refused);
   }
 
-  Standing {
+  CheckoutState {
     state: ProjectState::Ready,
     head: Some(head),
     branch: branch.ok().then(|| branch.text().trim().to_owned()),

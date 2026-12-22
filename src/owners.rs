@@ -91,26 +91,15 @@ impl FromIterator<String> for Seen {
 /// Marks a call through the console with the reader the console names by its owner key. A call at a route's own
 /// path carries no mark; its reader is the acting-account header's, read where the call is made.
 pub async fn mark_reader(mut request: Request, next: Next) -> Response {
-  let reader = reader_of(request.headers());
+  let reader = account_in(request.headers(), OWNER_KEY_HEADER);
 
   request.extensions_mut().insert(reader);
   next.run(request).await
 }
 
-// The reader the console's owner key names: the account it names, none where it names none or one that is no
-// account's id.
-fn reader_of(headers: &HeaderMap) -> Reader {
-  account_in(headers, OWNER_KEY_HEADER)
-}
-
-/// The reader a call at a route's own path names by its acting-account header: the account it names, none where it
-/// names none or one that is no account's id.
-pub fn reader_of_call(headers: &HeaderMap) -> Reader {
-  account_in(headers, ACTING_ACCOUNT)
-}
-
-// The account a header names, none where it is absent or holds no account's id.
-fn account_in(headers: &HeaderMap, name: &str) -> Reader {
+/// The reader a header names, by the console's owner key or the acting-account header: the account it names, none
+/// where it is absent or holds no account's id.
+pub fn account_in(headers: &HeaderMap, name: &str) -> Reader {
   Reader(
     headers
       .get(name)
