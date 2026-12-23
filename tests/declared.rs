@@ -26,6 +26,11 @@ fn every_line_stands_on_the_services_own_namespace_and_says_why() {
 
   assert!(!lines.is_empty());
   for line in &lines {
+    // What it asks on another's object the account service judges (bmo-app-sdk's docs/attach.md).
+    if !line.object.starts_with("review/") {
+      assert_eq!(line.subject, "service:review", "{}", line.object);
+      continue;
+    }
     assert!(line.object.starts_with(&format!("{NAMESPACE}/")), "{}", line.object);
     assert!(!line.why.trim().is_empty(), "{} {}", line.subject, line.object);
     assert_eq!(

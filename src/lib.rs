@@ -2,6 +2,7 @@
 //! the items filed from them into the job service; with the service's own client, its OpenAPI document and the
 //! harness plugin's MCP server (`docs/code-review.md`, `docs/api.md`).
 
+pub mod attach;
 pub mod client;
 pub mod console;
 mod credentials;
@@ -42,6 +43,7 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
   let store = Store::open(&settings.store.path).await.map_err(|why| why.to_string())?;
   let listen = settings.server.listen;
   let key = designed::key().inspect_err(|why| eprintln!("bmo-review: {why}")).ok();
+  let account = settings.account.clone();
   let standing = Standing::new(settings, store, key.as_deref())?;
   let events = standing.events.clone();
   let owners = standing.owners.clone();
@@ -51,6 +53,18 @@ pub async fn serve(settings: Settings) -> Result<(), String> {
     .map_err(|why| format!("{listen} could not be listened on: {why}"))?;
 
   tokio::spawn(designed::keep_declared(owners.clone(), designed::PAUSE));
+  if let Ok(listening) = listener.local_addr()
+    && owners.named()
+    && let Some(key) = key
+  {
+    tokio::spawn(async move {
+      if let Err(why) =
+        attach::announce(&account.address, &account.token, &key, listening, designed::PAUSE).await
+      {
+        eprintln!("bmo-review: the attachment was not stated: {why}");
+      }
+    });
+  }
   tokio::spawn(async move { owners.own_stream(STREAM_OWNER_RETRY).await });
 
   // Both roads answer this router: the address configured, and the machine's socket beside its port.

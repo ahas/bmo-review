@@ -33,7 +33,7 @@ These hold every bmo repository, and every change here (archive document #301, i
 - **The service knows nothing of what calls it.** Its routes, fields and tools name no agent, worker,
   room, owner or console; who writes is the caller's opaque `authorName`.
 - **Dependencies:** crates from the registry pinned in `Cargo.toml`, and among other repositories only
-  the base libraries `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-console-face`, `bmo-ui` and
+  the base libraries `bmo-app-attach`, `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-console-face`, `bmo-ui` and
   `bmo-text`, and the published clients of the upstreams this service calls, `bmo-job-client`, `receiver-client` and
   `bmo-web-client`.
 - **The plumbing knows no route.** A route registers itself beside its own answer; adding one changes no

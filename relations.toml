@@ -67,3 +67,35 @@ why = "The testbed probes the service's health."
 # no relation: the client's dev app relays to the service with `BMO_DEV_REVIEW_TOKEN` on a developer's machine.
 # no relation: the calls of the account service, the receiver and bmo-job are calls on those units' objects, and a
 #   project's reach is asked on agency's repository objects; those units declare and judge them.
+
+# What the core gives this service today, asked for by itself (bmo-app-sdk's docs/attach.md).
+
+[[relation]]
+subject = "service:review"
+relation = "member"
+object = "web/account-service:root"
+why = "review calls the account service under its own key"
+
+[[relation]]
+subject = "service:review"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:review"
+relation = "editor"
+object = "brain/declaration:*"
+why = "The review unit declares and withdraws its own standing set in every agent's brain; a key stands for its own unit's set alone."
+
+[[relation]]
+subject = "service:review"
+relation = "editor"
+object = "job/item:*"
+why = "The review files an item into a queue for each pull request it examines and writes its reviews."
+
+[[relation]]
+subject = "service:review"
+relation = "editor"
+object = "job/service:root"
+why = "The review reads what the service as a whole holds, as its caller does today."
