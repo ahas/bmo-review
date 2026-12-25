@@ -66,13 +66,3 @@ token = "{{token.web.server}}"
 [console]
 token = "{{token.review.console}}"
 """
-
-[[line]]
-file = "env/web-console.env"
-key = "REVIEW_ADDRESS"
-value = "http://127.0.0.1:{{port.review.server}}"
-
-[[line]]
-file = "env/web-console.env"
-key = "REVIEW_TOKEN"
-value = "{{token.review.console}}"

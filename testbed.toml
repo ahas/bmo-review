@@ -160,3 +160,15 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 # built console, the settings' defaults, the harness plugin's skill, and the MCP registration and the brain holder.
 [artifact]
 keep = ["client/dist", "settings.toml", "plugin/skills"]
+
+# The lines an earlier install wrote into the console's environment, which finds this service by its attachment:
+# taken out once the service answers.
+[[deploy.step]]
+id = "retired-console-lines"
+phase = "after-health"
+command = '''
+set -eu
+console="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/web-console.env"
+[ -f "$console" ] || exit 0
+sed -i --follow-symlinks -e '/^REVIEW_ADDRESS=/d' -e '/^REVIEW_TOKEN=/d' "$console"
+'''
