@@ -274,6 +274,7 @@ dependencies = [
  "reqwest",
  "serde",
  "tokio",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -283,6 +284,24 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "bmo-app-mcp"
+version = "0.0.0"
+dependencies = [
+ "bmo-app-openapi",
+ "rmcp",
+ "schemars",
+ "serde_json",
+]
+
+[[package]]
+name = "bmo-app-openapi"
+version = "0.0.0"
+dependencies = [
+ "schemars",
+ "serde_json",
 ]
 
 [[package]]
@@ -345,6 +364,8 @@ dependencies = [
  "async-trait",
  "axum",
  "bmo-app-attach",
+ "bmo-app-mcp",
+ "bmo-app-openapi",
  "bmo-app-transport",
  "bmo-console-face",
  "bmo-job-client",
@@ -358,7 +379,6 @@ dependencies = [
  "receiver-client",
  "regex",
  "reqwest",
- "rmcp",
  "schemars",
  "serde",
  "serde_json",

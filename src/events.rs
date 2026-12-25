@@ -19,10 +19,11 @@ use tokio::sync::{Mutex, MutexGuard, broadcast, watch};
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::http::{Call, MOST_PAGE, PAGE, Refused, Route, answer, page_size};
-use crate::openapi::{Stated, query};
+use crate::openapi::Stated;
 use crate::owners::Seen;
 use crate::store::{Store, now_ms};
 use crate::wire::{Event, EventQuery, Page};
+use bmo_app_openapi::optional_query;
 
 /// How many past events the store keeps for a reader resuming.
 pub const WINDOW: i64 = 1_000;
@@ -367,7 +368,7 @@ impl Route for EventStream {
       id: "listEvents",
       tag: "events",
       summary: "The one stream: reviews, comments, filings (SSE), or a page of it with Accept: application/json.",
-      parameters: query::<EventQuery>(generator),
+      parameters: optional_query::<EventQuery>(generator),
       body: None,
       answer: (200, events),
       codes: vec!["gone"],

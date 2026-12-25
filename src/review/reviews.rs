@@ -10,7 +10,7 @@ use super::records::{self, Written};
 use super::workspace::{cut_units, find_entry, head_of, read_tree_file, resolve_commit};
 use crate::events::{COMMENT_CREATED, REVIEW_CHANGED, REVIEW_CREATED};
 use crate::http::{Call, MOST_PAGE, PAGE, Refused, Route, Standing, answer, page_size};
-use crate::openapi::{Stated, json_of, query, review_key, schema_of};
+use crate::openapi::{Stated, json_of, review_key, schema_of};
 use crate::owners::Seen;
 use crate::settings::Limits;
 use crate::store::now_ms;
@@ -18,6 +18,7 @@ use crate::wire::{
   Comment, CommentQuery, EntryKind, NewComment, NewReview, Page, Review, ReviewChange, ReviewQuery,
   ReviewState,
 };
+use bmo_app_openapi::optional_query;
 
 /// A text a caller gives, refused where it is empty or past its ceiling.
 pub fn required(field: &str, text: &str, most: usize) -> Result<(), Refused> {
@@ -63,7 +64,7 @@ impl Route for Reviews {
       id: "listReviews",
       tag: "reviews",
       summary: "Reviews by project, revision and state, newest first.",
-      parameters: query::<ReviewQuery>(generator),
+      parameters: optional_query::<ReviewQuery>(generator),
       body: None,
       answer: (200, json_of::<Page<Review>>(generator)),
       codes: Vec::new(),
@@ -255,7 +256,7 @@ impl Route for Comments {
       id: "listComments",
       tag: "reviews",
       summary: "A review's comments, oldest first.",
-      parameters: [vec![review_key()], query::<CommentQuery>(generator)].concat(),
+      parameters: [vec![review_key()], optional_query::<CommentQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<Page<Comment>>(generator)),
       codes: vec!["not-found"],

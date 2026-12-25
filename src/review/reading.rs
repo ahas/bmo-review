@@ -13,11 +13,12 @@ use super::workspace::{
   read_commit_diff, read_tree_file, search_tree,
 };
 use crate::http::{Call, MOST_PAGE, PAGE, Refused, Route, answer, page_size};
-use crate::openapi::{READING_CODES, Stated, commit_key, file_key, json_of, project_key, query};
+use crate::openapi::{READING_CODES, Stated, commit_key, file_key, json_of, project_key};
 use crate::wire::{
   Commit, CommitQuery, Definition, DefinitionQuery, EntryKind, FileQuery, FileSource, Match, MatchQuery,
   Page, Project, ProjectQuery, TreeEntry, TreeQuery,
 };
+use bmo_app_openapi::optional_query;
 
 /// The project a route's path names.
 async fn project_of(call: &mut Call) -> Result<Checkout, Refused> {
@@ -75,7 +76,7 @@ impl Route for Projects {
       id: "listProjects",
       tag: "projects",
       summary: "The projects that can be read, in name order.",
-      parameters: query::<ProjectQuery>(generator),
+      parameters: optional_query::<ProjectQuery>(generator),
       body: None,
       answer: (200, json_of::<Page<Project>>(generator)),
       codes: vec![],
@@ -125,7 +126,7 @@ impl Route for Tree {
       id: "listTreeEntries",
       tag: "projects",
       summary: "A project's tree at a revision, under a path.",
-      parameters: [vec![project_key()], query::<TreeQuery>(generator)].concat(),
+      parameters: [vec![project_key()], optional_query::<TreeQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<Page<TreeEntry>>(generator)),
       codes: READING_CODES.to_vec(),
@@ -162,7 +163,7 @@ impl Route for FileAt {
       id: "readFile",
       tag: "projects",
       summary: "One file at a revision.",
-      parameters: [vec![project_key(), file_key()], query::<FileQuery>(generator)].concat(),
+      parameters: [vec![project_key(), file_key()], optional_query::<FileQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<FileSource>(generator)),
       codes: READING_CODES.to_vec(),
@@ -207,7 +208,7 @@ impl Route for Commits {
       id: "listCommits",
       tag: "projects",
       summary: "Commits, newest first, from a revision or between two.",
-      parameters: [vec![project_key()], query::<CommitQuery>(generator)].concat(),
+      parameters: [vec![project_key()], optional_query::<CommitQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<Page<Commit>>(generator)),
       codes: READING_CODES.to_vec(),
@@ -284,7 +285,7 @@ impl Route for Matches {
       id: "listMatches",
       tag: "projects",
       summary: "Lines matching words at a revision.",
-      parameters: [vec![project_key()], query::<MatchQuery>(generator)].concat(),
+      parameters: [vec![project_key()], optional_query::<MatchQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<Page<Match>>(generator)),
       codes: READING_CODES.to_vec(),
@@ -333,7 +334,7 @@ impl Route for Definitions {
       id: "listDefinitions",
       tag: "projects",
       summary: "Where a name is defined at a revision.",
-      parameters: [vec![project_key()], query::<DefinitionQuery>(generator)].concat(),
+      parameters: [vec![project_key()], optional_query::<DefinitionQuery>(generator)].concat(),
       body: None,
       answer: (200, json_of::<Page<Definition>>(generator)),
       codes: [READING_CODES, &["not-a-name"]].concat(),

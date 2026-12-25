@@ -3,14 +3,15 @@
 //! routes take and answer, the events, and the harness plugin's tools from the table the MCP server lists. The
 //! repository keeps it as `docs/openapi.json`, which `bmo-review openapi` prints.
 
+use bmo_app_openapi::generator;
 use schemars::JsonSchema;
-use schemars::generate::SchemaGenerator;
+use schemars::generate::{Contract, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use crate::console;
 use crate::events::{COMMENT_CREATED, FILING_CREATED, REVIEW_CHANGED, REVIEW_CREATED};
 use crate::http::routes;
-use crate::mcp::{ENTRY, MCP, PLUGIN, generator, tools};
+use crate::mcp::{ENTRY, MCP, PLUGIN, tools};
 use crate::wire::WireError;
 
 /// Where the schemas the routes refer to stand in the document.
@@ -146,27 +147,6 @@ pub fn schema_of<T: JsonSchema>(generator: &mut SchemaGenerator) -> Value {
   generator.subschema_for::<T>().to_value()
 }
 
-/// The query parameters of a query type, each property one parameter.
-pub fn query<Query: JsonSchema>(generator: &mut SchemaGenerator) -> Vec<Value> {
-  let schema = Query::json_schema(generator).to_value();
-  let Some(properties) = schema["properties"].as_object() else {
-    return Vec::new();
-  };
-
-  properties
-    .iter()
-    .map(|(name, property)| {
-      let mut parameter = json!({ "name": name, "in": "query", "required": false, "schema": property });
-
-      if let Some(description) = property.get("description") {
-        parameter["description"] = description.clone();
-      }
-
-      parameter
-    })
-    .collect()
-}
-
 fn key(name: &str, description: &str, schema: Value) -> Value {
   json!({ "name": name, "in": "path", "required": true, "description": description, "schema": schema })
 }
@@ -201,7 +181,7 @@ pub fn commit_key() -> Value {
 
 /// The OpenAPI document.
 pub fn openapi() -> Value {
-  let mut generator = generator(SCHEMAS);
+  let mut generator = generator(SCHEMAS, Contract::Deserialize);
   let mut registered: Vec<_> = routes().collect();
   let mut paths = Map::new();
   let mut tags: Vec<Value> = Vec::new();
