@@ -343,6 +343,7 @@ dependencies = [
 name = "bmo-job-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-openapi",
  "bmo-app-transport",
  "futures-util",
  "hex",
@@ -407,6 +408,7 @@ dependencies = [
 name = "bmo-web-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-openapi",
  "bmo-app-transport",
  "reqwest",
  "schemars",
@@ -2260,6 +2262,7 @@ dependencies = [
 name = "receiver-client"
 version = "0.0.0"
 dependencies = [
+ "bmo-app-openapi",
  "reqwest",
  "schemars",
  "serde",
