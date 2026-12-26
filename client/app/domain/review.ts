@@ -1,4 +1,4 @@
-import { relayAddress } from "bmo-ui/app/domain/relay";
+import { relayAddress, relayCall } from "bmo-ui/app/domain/relay";
 
 import { CODE_VIEW } from "../../shared/config";
 
@@ -30,10 +30,6 @@ const PAGE = 1_000;
 // the reach of the account the console names (docs/api.md, 「The console face」).
 const PREFIX = "/screen";
 
-function address(path: string): string {
-  return relayAddress(SERVICE, `${PREFIX}${path}`);
-}
-
 function segment(key: string): string {
   return encodeURIComponent(key);
 }
@@ -50,11 +46,11 @@ function kept(query: Query): Record<string, string | number> {
 }
 
 function read<T>(path: string, query: Query = {}): Promise<T> {
-  return $fetch<T>(address(path), { query: kept(query) });
+  return relayCall<T>(SERVICE, `${PREFIX}${path}`, { query: kept(query) });
 }
 
 function send<T>(method: "POST" | "PATCH", path: string, body: object): Promise<T> {
-  return $fetch<T>(address(path), { method, body });
+  return relayCall<T>(SERVICE, `${PREFIX}${path}`, { method, body });
 }
 
 // Every page of a list, while it says more stand and the screen wants more, each asked past the cursor the last
@@ -138,7 +134,7 @@ export function fileItem(reviewId: number, body: { title: string; brief: string;
 
 // The address of the service's event stream.
 export function eventsAddress(): string {
-  return address("/events");
+  return relayAddress(SERVICE, `${PREFIX}/events`);
 }
 
 // Where a comment is written: into the review it names, or into a review of the revision opened for it first by

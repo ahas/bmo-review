@@ -1,17 +1,15 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, extname } from "node:path";
+import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import tailwind from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { consoleBundle } from "bmo-ui/bundle/console-bundle.js";
+import { layerComponent, libraryComponent, readWords, wordsAsset } from "bmo-ui/bundle/console-parts.js";
 import autoImport from "unplugin-auto-import/vite";
 import components from "unplugin-vue-components/vite";
 import { defineConfig } from "vite";
 
 import type { Options as AutoImportOptions } from "unplugin-auto-import/types";
-import type { ComponentResolver } from "unplugin-vue-components";
-import type { Plugin } from "vite";
 
 // The served module's build (docs/api.md, 「The console face」; bmo-ui's docs/console-bundles.md, 「What a bundle is」
 // and 「The layer a bundle is built on」): the screen built for the browser as one ECMAScript module with the chunks
@@ -26,42 +24,7 @@ function own(path: string): string {
 // What Nuxt hands a page of the layer without an import, imported from the shared libraries by name.
 const NAMED: AutoImportOptions["imports"] = ["vue", { "nuxt/app": ["useRoute", "useRouter"], "@nuxt/ui/composables/useToast": ["useToast"] }];
 
-// A component Nuxt registers for a page of the layer, imported by the package's own path: Nuxt UI's under its
-// `U` prefix, then bmo-ui's by its file's name. The screen's own are found in its components folder.
-const sharedComponent: ComponentResolver = (name) => {
-  const nuxtUi = name.replace(/^U(?=[A-Z])/, "");
-
-  if (nuxtUi !== name && existsSync(own(`node_modules/@nuxt/ui/dist/runtime/components/${nuxtUi}.vue`))) {
-    return { from: `@nuxt/ui/components/${nuxtUi}.vue` };
-  }
-
-  if (existsSync(own(`node_modules/bmo-ui/app/components/${name}.vue`))) {
-    return { from: `bmo-ui/app/components/${name}.vue` };
-  }
-
-  return undefined;
-};
-
-// The bundle's words: each locale file of i18n/ under the locale's code, as one JSON object.
-function readWords(): Record<string, Record<string, unknown>> {
-  return Object.fromEntries(
-    readdirSync(own("i18n"))
-      .filter((file) => extname(file) === ".json")
-      .map((file) => [basename(file, ".json"), JSON.parse(readFileSync(own(`i18n/${file}`), "utf8")) as Record<string, unknown>])
-  );
-}
-
-const WORDS = readWords();
-
-// The words written beside the module, as the service answers them.
-function words(): Plugin {
-  return {
-    name: "bmo-review-words",
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: "words.json", source: JSON.stringify(WORDS) });
-    }
-  };
-}
+const WORDS = readWords(own("i18n"));
 
 export default defineConfig({
   root: own(""),
@@ -78,8 +41,8 @@ export default defineConfig({
     vue(),
     tailwind(),
     autoImport({ imports: NAMED, dts: false }),
-    components({ dirs: [own("app/components")], resolvers: [sharedComponent], dts: false }),
-    words()
+    components({ dirs: [own("app/components")], resolvers: [libraryComponent, layerComponent], dts: false }),
+    wordsAsset(WORDS)
   ],
   build: {
     outDir: own("dist"),
