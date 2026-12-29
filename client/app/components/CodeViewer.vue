@@ -30,7 +30,7 @@
     />
 
     <div v-if="props.path === null" class="flex flex-col items-center gap-3 p-6 text-center">
-      <p class="text-sm text-muted">{{ $t("code.message.choose_file") }}</p>
+      <EmptyState :text="$t('code.message.choose_file')" />
       <UButton v-if="props.narrow" size="sm" color="neutral" variant="subtle" :icon="props.explorerTool.icon" :label="$t('code.action.explorer')" @click="props.explorerTool.onSelect()" />
     </div>
 
