@@ -61,7 +61,7 @@
         <p class="text-sm text-error">{{ props.treeFailure }}</p>
         <UButton class="ms-auto" size="sm" color="neutral" variant="subtle" :label="$t('code.shared.action.refresh')" :loading="props.treeLoading" @click="emit('retry')" />
       </div>
-      <p v-else-if="props.projects.length === 0" class="px-3 text-sm text-muted">{{ $t("code.status.no_projects") }}</p>
+      <EmptyState v-else-if="props.projects.length === 0" :text="$t('code.status.no_projects')" class="px-3" />
 
       <template v-else-if="props.tree !== null">
         <p v-if="props.tree.cut" class="px-3 text-sm text-warning" role="status">
@@ -71,11 +71,9 @@
         <!-- The lines a content search found, each opening its file at that line. -->
         <template v-if="mode === 'content' && query.trim() !== ''">
           <p v-if="searchFailure !== ''" class="px-3 text-sm text-error" role="alert">{{ searchFailure }}</p>
+          <EmptyState v-else-if="found !== null && found.items.length === 0" :text="$t('code.status.no_lines_found')" role="status" class="px-3" />
           <p v-else-if="found !== null" class="px-3 text-sm tabular-nums text-muted" role="status">
-            <template v-if="found.items.length === 0">{{ $t("code.status.no_lines_found") }}</template>
-            <template v-else>
-              {{ $t("code.status.content_hits", { files: countText(foundGroups.length), lines: countText(found.items.length) }) }}<template v-if="found.more"> · {{ $t("code.status.partial") }}</template>
-            </template>
+            {{ $t("code.status.content_hits", { files: countText(foundGroups.length), lines: countText(found.items.length) }) }}<template v-if="found.more"> · {{ $t("code.status.partial") }}</template>
           </p>
 
           <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-1 pb-3" :aria-label="$t('code.aria.content_hits')">
@@ -96,9 +94,9 @@
         </template>
 
         <template v-else>
-          <p v-if="named !== null" class="px-3 text-sm tabular-nums text-muted" role="status">
-            <template v-if="named.length === 0">{{ $t("code.status.no_files_found") }}</template>
-            <template v-else>{{ $t("code.status.files_found", { n: countText(named.length) }) }}</template>
+          <EmptyState v-if="named !== null && named.length === 0" :text="$t('code.status.no_files_found')" role="status" class="px-3" />
+          <p v-else-if="named !== null" class="px-3 text-sm tabular-nums text-muted" role="status">
+            {{ $t("code.status.files_found", { n: countText(named.length) }) }}
           </p>
 
           <UTree

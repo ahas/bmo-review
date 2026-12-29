@@ -22,7 +22,7 @@
       </ContentSkeleton>
 
       <template v-else>
-        <p v-if="groups.here.length === 0 && groups.elsewhere.length === 0" class="px-3 text-sm text-muted">{{ $t("code.status.no_reviews") }}</p>
+        <EmptyState v-if="groups.here.length === 0 && groups.elsewhere.length === 0" :text="$t('code.status.no_reviews')" class="px-3" />
 
         <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pb-3">
           <section v-if="groups.here.length > 0" :aria-label="$t('code.aria.reviews_of_revision')">
@@ -97,7 +97,7 @@
       </div>
 
       <template v-if="review !== null">
-        <p v-if="comments.length === 0" class="px-3 text-sm text-muted">{{ $t("code.status.no_comments") }}</p>
+        <EmptyState v-if="comments.length === 0" :text="$t('code.status.no_comments')" class="px-3" />
 
         <ol ref="list" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3" :aria-label="$t('code.aria.review_comments')">
           <li v-for="comment in comments" :key="comment.id" class="flex flex-col gap-1">
