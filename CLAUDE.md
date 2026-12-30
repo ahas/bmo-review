@@ -35,7 +35,7 @@ These hold every bmo repository, and every change here (archive document #301, i
 - **Dependencies:** crates from the registry pinned in `Cargo.toml`, and among other repositories only
   the base libraries `bmo-app-attach`, `bmo-app-transport`, `bmo-app-mcp`, `bmo-app-openapi`, `bmo-chat`, `bmo-chat-client`, `bmo-console-face`, `bmo-ui` and
   `bmo-text`, and the published clients of the upstreams this service calls, `bmo-job-client`, `receiver-client` and
-  `bmo-web-client`.
+  `bmo-web-client`; the tests alone also take `bmo-app-testing`.
 - **The plumbing knows no route.** A route registers itself beside its own answer; adding one changes no
   file but its own.
 - **No lookup table standing in for polymorphism.** A value that differs per kind of place or per

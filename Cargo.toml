@@ -69,6 +69,10 @@ tokio-stream = { version = "0.1.19", default-features = false, features = ["sync
 # A call handed to the router that answers it alone.
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
+[dev-dependencies]
+# The port a test holds until its process ends.
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
+
 [[test]]
 name = "main"
 path = "tests/main.rs"

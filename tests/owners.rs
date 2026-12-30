@@ -3,6 +3,7 @@
 //! one, and nothing where no account service answers. The role only opens the screen, and the service token reaches
 //! nothing by itself: a call at a route's own path reads within the reach of the account it acts for.
 
+use bmo_app_testing::HeldPort;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -120,11 +121,9 @@ async fn account_service_of(reaches: HashMap<i64, Vec<String>>, stream: Stream) 
   listen(routes).await
 }
 
-/// An address nothing answers at: a port taken and let go.
+/// An address nothing answers at.
 async fn silent() -> String {
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port is taken");
-
-  format!("http://{}", listener.local_addr().expect("the port is known"))
+  HeldPort::take().url()
 }
 
 /// The three projects' checkouts under `folder`, and the console bundle beside them; the HEAD of each by name.
