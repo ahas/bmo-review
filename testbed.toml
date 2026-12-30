@@ -24,7 +24,7 @@ check_script = "check"
 # dependencies the manifests name. The ledger names each Korean pack file with its count of Hangul lines; a
 # code file it does not name is allowed none. Beside the base libraries, the dependencies take the published
 # clients of the upstreams the service calls (docs/api.md, 「Calls this service makes」).
-quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules"]
+quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules", "tailored"]
 # The one address PERSONAL-DATA.md allows.
 personal_data_allowed = ["dev@ahas.io"]
 korean_ledger = "korean-ledger.json"
