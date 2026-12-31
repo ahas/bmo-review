@@ -1,5 +1,0 @@
-{
-  // The served module's build, read as Nuxt reads its own configuration.
-  "extends": "../.nuxt/tsconfig.node.json",
-  "include": ["../.nuxt/nuxt.node.d.ts", "./vite.config.ts"]
-}
